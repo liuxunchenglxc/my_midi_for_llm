@@ -100,11 +100,14 @@ def inspect_midi(path: Path) -> dict[str, Any]:
     track_info: list[dict[str, Any]] = []
     melody_violations: list[dict[str, Any]] = []
     melody_tracks_checked: list[str] = []
+    arrangement_violations: list[dict[str, Any]] = []
+    arrangement_tracks_checked: list[str] = []
 
     for index, track in enumerate(midi.tracks):
         track_notes = 0
         track_name = track.name or f"track_{index}"
         is_featured_melody = track_name.lower() in {"cello", "violin"}
+        has_pitched_notes = False
         if is_featured_melody:
             melody_tracks_checked.append(track_name)
 
@@ -112,19 +115,23 @@ def inspect_midi(path: Path) -> dict[str, Any]:
             if message.type == "note_on" and message.velocity > 0:
                 note_on_count += 1
                 track_notes += 1
-                if is_featured_melody and message.note % 12 not in D_PENTATONIC_PITCH_CLASSES:
-                    melody_violations.append(
-                        {
-                            "track": track_name,
-                            "midi_note": message.note,
-                            "pitch": f"{NOTE_NAMES[message.note % 12]}{message.note // 12 - 1}",
-                        }
-                    )
+                has_pitched_notes = True
+                if message.note % 12 not in D_PENTATONIC_PITCH_CLASSES and track_name.lower() != "master":
+                    violation = {
+                        "track": track_name,
+                        "midi_note": message.note,
+                        "pitch": f"{NOTE_NAMES[message.note % 12]}{message.note // 12 - 1}",
+                    }
+                    arrangement_violations.append(violation)
+                    if is_featured_melody:
+                        melody_violations.append(violation)
             elif message.type == "program_change":
                 programs.append(
                     {"track": index, "channel": message.channel + 1, "program": message.program}
                 )
 
+        if has_pitched_notes and track_name.lower() != "master":
+            arrangement_tracks_checked.append(track_name)
         track_info.append(
             {"index": index, "name": track_name, "events": len(track), "notes": track_notes}
         )
@@ -136,6 +143,13 @@ def inspect_midi(path: Path) -> dict[str, Any]:
         "out_of_scale_notes": melody_violations,
         "valid": bool(melody_tracks_checked) and not melody_violations,
     }
+    arrangement_scale_validation = {
+        "scale": "D major pentatonic (all pitched tracks)",
+        "pitch_classes": ["D", "E", "F#", "A", "B"],
+        "checked_tracks": arrangement_tracks_checked,
+        "out_of_scale_notes": arrangement_violations,
+        "valid": bool(arrangement_tracks_checked) and not arrangement_violations,
+    }
     return {
         "format": midi.type,
         "ticks_per_beat": midi.ticks_per_beat,
@@ -145,6 +159,7 @@ def inspect_midi(path: Path) -> dict[str, Any]:
         "duration_seconds": round(midi.length, 3),
         "program_changes": programs,
         "melody_scale_validation": scale_validation,
+        "arrangement_scale_validation": arrangement_scale_validation,
     }
 
 
@@ -278,10 +293,20 @@ def main() -> int:
                             raise ValueError(
                                 f"Featured melody must use D pentatonic only; found {scale_check['out_of_scale_notes'][:12]}"
                             )
+                        arrangement_check = report["midi"]["arrangement_scale_validation"]
+                        if not arrangement_check["valid"]:
+                            raise ValueError(
+                                f"Every pitched track must use D pentatonic only; found {arrangement_check['out_of_scale_notes'][:12]}"
+                            )
                         recorder.note(
                             "Pentatonic melody verification",
                             "success",
                             f"D-E-F#-A-B verified in {', '.join(scale_check['checked_tracks'])}",
+                        )
+                        recorder.note(
+                            "D pentatonic arrangement verification",
+                            "success",
+                            f"All note events verified in {', '.join(arrangement_check['checked_tracks'])}",
                         )
                         recorder.note(
                             "MIDI inspection",
@@ -414,6 +439,7 @@ def main() -> int:
         "MMD compilation",
         "MIDI inspection",
         "Pentatonic melody verification",
+        "D pentatonic arrangement verification",
         "Loudness pre-analysis",
         "FluidSynth rendering",
         "FLAC encoding",
