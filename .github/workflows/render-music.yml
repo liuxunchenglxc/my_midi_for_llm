@@ -92,6 +92,8 @@ jobs:
             build/build.log
             build/music_review.md
             build/music_review.json
+            build/kaggle_moss_inference.log
+            build/kaggle_runner_status.json
           if-no-files-found: warn
           retention-days: 30
         continue-on-error: true

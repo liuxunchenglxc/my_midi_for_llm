@@ -434,6 +434,11 @@ def review():
             json.loads(status_files[0].read_text(encoding="utf-8"))
             if status_files else None
         )
+        if status_files:
+            shutil.copy2(status_files[0], BUILD / "kaggle_runner_status.json")
+        inference_logs = list(output_dir.rglob("moss_inference.log"))
+        if inference_logs:
+            shutil.copy2(inference_logs[0], BUILD / "kaggle_moss_inference.log")
         if not review_json_files:
             raise RuntimeError(
                 "Kaggle GPU kernel completed but did not return music_review.json. "
