@@ -151,6 +151,19 @@ def read_midi_track_profiles(
                 "note_count": count,
             })
 
+        expected_notes = int(track_report.get("notes", len(notes)))
+        if expected_notes != len(notes):
+            raise RuntimeError(
+                f"MIDI profile mismatch for {track_name}: parsed {len(notes)} notes, "
+                f"build report says {expected_notes}"
+            )
+        section_note_total = sum(item["note_count"] for item in section_counts)
+        if section_note_total != len(notes):
+            raise RuntimeError(
+                f"Section timeline does not cover every note in {track_name}: "
+                f"{section_note_total}/{len(notes)} note onsets were assigned."
+            )
+
         profile = {
             "index": track_index,
             "name": track_name,
@@ -819,7 +832,7 @@ def main() -> int:
                     "--mode", "prose",
                     "--prompt-file", "prose=" + str(prompt_file),
                     "--max-seconds", str(max_seconds),
-                    "--max-tokens", "1024",
+                    "--max-tokens", "1400",
                     "--temperature", "0",
                     "--rep-penalty", "1.0",
                     "--freq-penalty", "0.3",
@@ -909,7 +922,7 @@ def main() -> int:
             review["result_file"] = "music_review.md"
             review["inference"] = {
                 "max_seconds": max_seconds,
-                "max_tokens": 1024,
+                "max_tokens": 1400,
                 "temperature": 0.0,
                 "seed": 20261209,
                 "language_model": review["language_model_quantization"],
