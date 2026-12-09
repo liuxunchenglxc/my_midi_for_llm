@@ -22,7 +22,7 @@ jobs:
   render:
     name: Compile MIDI, render FLAC, FFT and listen
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -48,26 +48,13 @@ jobs:
           python -m pip install -r requirements.txt
         continue-on-error: true
 
-      - name: Restore MOSS-Music model cache
-        if: always()
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/moss-models
-          key: moss-music-q4k-v1-${{ runner.os }}-linux
-        continue-on-error: true
-
       - name: Build, render and generate FFT analysis
         if: always()
         run: python scripts/build.py
         continue-on-error: true
 
-      - name: Listen to the rendered FLAC with MOSS-Music
-        if: always()
-        run: python scripts/music_review.py
-        env:
-          MOSS_MODELS_DIR: ${{ runner.temp }}/moss-models
-
       - name: Publish FLAC as a raw GitHub Release asset
+        id: publish_flac
         if: always() && hashFiles('build/imperial_garden.flac') != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,6 +74,12 @@ jobs:
           git push origin "refs/tags/$tag" --force
           echo "## FLAC 原始文件" >> "$GITHUB_STEP_SUMMARY"
           echo "[下载 imperial_garden.flac](https://github.com/${{ github.repository }}/releases/download/latest-audio/imperial_garden.flac)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run MOSS-Music review on Kaggle T4
+        if: always() && steps.publish_flac.outcome == 'success' && hashFiles('build/imperial_garden.flac') != ''
+        run: python scripts/kaggle_moss.py review
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
 
       - name: Upload MIDI, listening review and build diagnostics
         if: always()

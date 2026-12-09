@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CPU-only MOSS-Music listening review for the rendered FLAC."""
+"""MOSS-Music listening review; supports local CPU and Kaggle CUDA execution."""
 from __future__ import annotations
 
 import hashlib
@@ -15,24 +15,28 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / "build"
-AUDIO = BUILD / "imperial_garden.flac"
+BUILD = Path(os.environ.get("MOSS_BUILD_DIR", str(ROOT / "build")))
+AUDIO = Path(os.environ.get("MOSS_AUDIO_PATH", str(BUILD / "imperial_garden.flac")))
 AUDIO_WAV = BUILD / "music_review_input.wav"
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
 BUILD_REPORT = BUILD / "report.json"
 
 HOT_STEP_VERSION = "v1.6.0"
-HOT_STEP_URL = (
+HOT_STEP_CPU_URL = (
     "https://github.com/scragnog/HOT-Step-CPP/releases/download/"
     + HOT_STEP_VERSION
     + "/HOT-Step-CPP-"
     + HOT_STEP_VERSION
     + "-linux-x64-cpu.tar.gz"
 )
-HOT_STEP_SHA256 = "c4c675203fbbe8247e6500ef651be6ee999a58b22ac3d22d1566f087bbf58a00"
+HOT_STEP_CPU_SHA256 = "c4c675203fbbe8247e6500ef651be6ee999a58b22ac3d22d1566f087bbf58a00"
 
 MODEL_URLS = {
+    "moss-lm-q8_0.gguf": (
+        "https://huggingface.co/scragnog/"
+        "MOSS-Music-8B-Instruct-GGUF/resolve/main/moss-lm-q8_0.gguf"
+    ),
     "moss-lm-q4_k_m.gguf": (
         "https://huggingface.co/nerualdreming/"
         "MOSS-Music-8B-Instruct-GGUF/resolve/main/moss-lm-q4_k_m.gguf"
@@ -43,6 +47,7 @@ MODEL_URLS = {
     ),
 }
 MIN_MODEL_BYTES = {
+    "moss-lm-q8_0.gguf": 8_000_000_000,
     "moss-lm-q4_k_m.gguf": 5_000_000_000,
     "moss-aud-f16.gguf": 1_500_000_000,
 }
@@ -125,14 +130,20 @@ def persist(review: dict[str, Any], body: str = "") -> None:
         encoding="utf-8",
     )
 
+    runtime = review.get("runtime", {})
     lines = [
         "# MOSS-Music 听音评审",
         "",
         "- 状态：**" + str(review.get("status", "unknown")) + "**",
-        "- 模型：MOSS-Music-8B-Instruct，Q4_K_M 语言模型 + F16 音频塔",
-        "- 推理引擎：HOT-Step CPP " + HOT_STEP_VERSION + "，Linux CPU / GGML",
-        "- 输入：build/imperial_garden.flac",
+        "- 模型：MOSS-Music-8B-Instruct，"
+        + str(review.get("language_model_quantization", "Q4_K_M"))
+        + " 语言模型 + F16 音频塔",
+        "- 推理引擎：HOT-Step CPP " + HOT_STEP_VERSION + "，"
+        + str(runtime.get("backend", "CPU")) + " / GGML",
+        "- 输入：" + str(AUDIO),
     ]
+    if runtime.get("device"):
+        lines.append("- 计算设备：" + str(runtime["device"]))
     duration = review.get("audio", {}).get("duration_seconds")
     if duration is not None:
         lines.append("- 音频时长：" + format(duration, ".2f") + " 秒")
@@ -167,8 +178,12 @@ def persist(review: dict[str, Any], body: str = "") -> None:
         "## MOSS-Music 听音评审",
         "",
         "- 状态：**" + str(review.get("status", "unknown")) + "**",
-        "- 模型：MOSS-Music-8B-Instruct（Q4_K_M + F16 Audio Tower）",
-        "- 运行方式：HOT-Step CPP ace-caption / CPU",
+        "- 模型：MOSS-Music-8B-Instruct（"
+        + str(review.get("language_model_quantization", "Q4_K_M"))
+        + " + F16 Audio Tower）",
+        "- 运行方式：HOT-Step CPP ace-caption / "
+        + str(runtime.get("backend", "CPU"))
+        + ((" / " + str(runtime.get("device"))) if runtime.get("device") else ""),
     ]
     if duration is not None:
         summary.append("- 音频时长：" + format(duration, ".2f") + " 秒")
@@ -268,31 +283,46 @@ def main() -> int:
     BUILD.mkdir(parents=True, exist_ok=True)
     for stale in (REPORT_JSON, REPORT_MD, AUDIO_WAV, BUILD / "music_review.raw.txt"):
         stale.unlink(missing_ok=True)
+    backend_mode = os.environ.get("MOSS_BACKEND", "CPU").strip().upper()
+    use_cuda = backend_mode == "CUDA"
+    backend_device = os.environ.get("MOSS_BACKEND_DEVICE", "CUDA0") if use_cuda else "CPU"
+    if backend_mode not in {"CPU", "CUDA"}:
+        raise ValueError("MOSS_BACKEND must be CPU or CUDA")
     models_dir = Path(
         os.environ.get(
             "MOSS_MODELS_DIR",
             str(Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "moss-models"),
         )
     )
+    model_filenames = (
+        ("moss-lm-q8_0.gguf", "moss-lm-q4_k_m.gguf", "moss-aud-f16.gguf")
+        if use_cuda
+        else ("moss-lm-q4_k_m.gguf", "moss-aud-f16.gguf")
+    )
     review: dict[str, Any] = {
         "status": "failed",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "model": "OpenMOSS-Team/MOSS-Music-8B-Instruct",
-        "language_model_quantization": "Q4_K_M",
+        "language_model_quantization": "Q8_0 (Q4_K_M fallback)" if use_cuda else "Q4_K_M",
         "audio_tower_quantization": "F16",
         "runtime": {
             "project": "scragnog/HOT-Step-CPP",
             "version": HOT_STEP_VERSION,
-            "backend": "CPU",
+            "backend": "CUDA" if use_cuda else "CPU",
+            "device": backend_device,
             "binary": "ace-caption",
             "cpu_threads_requested": CPU_THREADS,
             "prompt_language": "English",
             "report_language": "Simplified Chinese",
             "review_profile": "evidence-first listening diagnosis",
-            "archive_sha256_expected": HOT_STEP_SHA256,
+            "archive_sha256_expected": os.environ.get(
+                "MOSS_HOT_STEP_ARCHIVE_SHA256", HOT_STEP_CPU_SHA256
+            ),
         },
-        "audio": {"path": "build/imperial_garden.flac"},
+        "audio": {"path": str(AUDIO)},
     }
+    if use_cuda:
+        review["runtime"]["gpu_devices"] = os.environ.get("MOSS_GPU_DEVICES", "")
     body = ""
 
     try:
@@ -343,7 +373,7 @@ def main() -> int:
                     + format(wav_duration, ".3f") + "s"
                 )
             review["model_input"] = {
-                "path": "build/music_review_input.wav",
+                "path": str(AUDIO_WAV),
                 "codec": "pcm_s16le",
                 "sample_rate": 16000,
                 "channels": 1,
@@ -353,47 +383,67 @@ def main() -> int:
             }
 
             models_dir.mkdir(parents=True, exist_ok=True)
-            for filename, url in MODEL_URLS.items():
-                download(url, models_dir / filename, MIN_MODEL_BYTES[filename])
+            for filename in model_filenames:
+                download(MODEL_URLS[filename], models_dir / filename, MIN_MODEL_BYTES[filename])
             review["models"] = {
                 name: {
                     "path": str(models_dir / name),
                     "size_bytes": (models_dir / name).stat().st_size,
                 }
-                for name in MODEL_URLS
+                for name in model_filenames
             }
 
             runner_temp = Path(os.environ.get("RUNNER_TEMP", "/tmp"))
-            runtime_root = runner_temp / "moss-music-runtime"
-            extract_root = runtime_root / "extracted"
-            runtime_root.mkdir(parents=True, exist_ok=True)
-            archive = runtime_root / ("HOT-Step-CPP-" + HOT_STEP_VERSION + "-linux-x64-cpu.tar.gz")
-            download(HOT_STEP_URL, archive, 140_000_000)
-            archive_sha = sha256_file(archive)
-            review["runtime"]["archive_sha256"] = archive_sha
-            if archive_sha.lower() != HOT_STEP_SHA256:
-                raise RuntimeError(
-                    "HOT-Step CPU archive SHA256 mismatch: expected "
-                    + HOT_STEP_SHA256 + ", got " + archive_sha
-                )
-
-            if extract_root.exists():
-                shutil.rmtree(extract_root)
-            extract_root.mkdir(parents=True, exist_ok=True)
-            log("extracting HOT-Step CPP CPU runtime")
-            subprocess.run(
-                ["tar", "-xzf", str(archive), "-C", str(extract_root)],
-                check=True,
-                timeout=300,
+            runtime_root = Path(
+                os.environ.get("MOSS_RUNTIME_DIR", str(runner_temp / "moss-music-runtime"))
             )
-            candidates = [
-                path for path in extract_root.rglob("ace-caption")
-                if path.is_file() and path.parent.name == "engine"
-            ]
-            if not candidates:
-                raise RuntimeError("ace-caption was not found in the HOT-Step CPU release archive")
-            executable = candidates[0]
-            executable.chmod(executable.stat().st_mode | 0o111)
+            runtime_root.mkdir(parents=True, exist_ok=True)
+            configured_executable = os.environ.get("MOSS_EXECUTABLE")
+            if configured_executable:
+                executable = Path(configured_executable).resolve()
+                if not executable.is_file():
+                    raise RuntimeError("Configured ace-caption executable does not exist: " + str(executable))
+                try:
+                    executable.chmod(executable.stat().st_mode | 0o111)
+                except OSError:
+                    # Kaggle kernel inputs are read-only. Copy only the executable
+                    # when the mounted output did not preserve its executable bit.
+                    copied_executable = runtime_root / "ace-caption"
+                    shutil.copy2(executable, copied_executable)
+                    copied_executable.chmod(copied_executable.stat().st_mode | 0o111)
+                    executable = copied_executable
+                log("using prebuilt HOT-Step executable: " + str(executable))
+                archive_sha = os.environ.get("MOSS_HOT_STEP_ARCHIVE_SHA256", "")
+                if archive_sha:
+                    review["runtime"]["archive_sha256"] = archive_sha
+            else:
+                extract_root = runtime_root / "extracted"
+                archive = runtime_root / ("HOT-Step-CPP-" + HOT_STEP_VERSION + "-linux-x64-cpu.tar.gz")
+                download(HOT_STEP_CPU_URL, archive, 140_000_000)
+                archive_sha = sha256_file(archive)
+                review["runtime"]["archive_sha256"] = archive_sha
+                if archive_sha.lower() != HOT_STEP_CPU_SHA256:
+                    raise RuntimeError(
+                        "HOT-Step CPU archive SHA256 mismatch: expected "
+                        + HOT_STEP_CPU_SHA256 + ", got " + archive_sha
+                    )
+                if extract_root.exists():
+                    shutil.rmtree(extract_root)
+                extract_root.mkdir(parents=True, exist_ok=True)
+                log("extracting HOT-Step CPP CPU runtime")
+                subprocess.run(
+                    ["tar", "-xzf", str(archive), "-C", str(extract_root)],
+                    check=True,
+                    timeout=300,
+                )
+                candidates = [
+                    path for path in extract_root.rglob("ace-caption")
+                    if path.is_file() and path.parent.name == "engine"
+                ]
+                if not candidates:
+                    raise RuntimeError("ace-caption was not found in the HOT-Step CPU release archive")
+                executable = candidates[0]
+                executable.chmod(executable.stat().st_mode | 0o111)
 
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
             prompt_file.write_text(PROMPT, encoding="utf-8")
@@ -403,62 +453,107 @@ def main() -> int:
             max_seconds = 420
             if duration is not None:
                 max_seconds = min(420, max(1, math.ceil(duration) + 3))
-            command = [
-                str(executable),
-                "--models", str(models_dir),
-                "--lm", str(models_dir / "moss-lm-q4_k_m.gguf"),
-                "--family", "moss",
-                "--src-audio", str(AUDIO_WAV),
-                "--mode", "prose",
-                "--prompt-file", "prose=" + str(prompt_file),
-                "--max-seconds", str(max_seconds),
-                "--max-tokens", "1024",
-                "--temperature", "0",
-                "--rep-penalty", "1.0",
-                "--freq-penalty", "0.3",
-                "--seed", "20261209",
-                "-o", str(output_file),
-            ]
-            env = os.environ.copy()
-            engine_dir = str(executable.parent)
-            env["LD_LIBRARY_PATH"] = engine_dir + os.pathsep + env.get("LD_LIBRARY_PATH", "")
-            # HOT-Step reads GGML_N_THREADS directly; OMP_NUM_THREADS alone is ignored.
-            env["GGML_N_THREADS"] = str(CPU_THREADS)
-            env["OMP_NUM_THREADS"] = str(CPU_THREADS)
-            log("requesting GGML_N_THREADS=" + str(CPU_THREADS))
+            def run_model(lm_path: Path) -> str:
+                command = [
+                    str(executable),
+                    "--models", str(models_dir),
+                    "--lm", str(lm_path),
+                    "--family", "moss",
+                    "--src-audio", str(AUDIO_WAV),
+                    "--mode", "prose",
+                    "--prompt-file", "prose=" + str(prompt_file),
+                    "--max-seconds", str(max_seconds),
+                    "--max-tokens", "1024",
+                    "--temperature", "0",
+                    "--rep-penalty", "1.0",
+                    "--freq-penalty", "0.3",
+                    "--seed", "20261209",
+                    "-o", str(output_file),
+                ]
+                env = os.environ.copy()
+                engine_dir = os.environ.get("MOSS_ENGINE_DIR", str(executable.parent))
+                env["LD_LIBRARY_PATH"] = engine_dir + os.pathsep + env.get("LD_LIBRARY_PATH", "")
+                env["GGML_N_THREADS"] = str(CPU_THREADS)
+                env["OMP_NUM_THREADS"] = str(CPU_THREADS)
+                if use_cuda:
+                    env["GGML_BACKEND"] = backend_device
+                else:
+                    env.pop("GGML_BACKEND", None)
+                log("requesting GGML_N_THREADS=" + str(CPU_THREADS))
+                log("requesting GGML_BACKEND=" + (backend_device if use_cuda else "default CPU"))
+                return_code, output = run_command(command, timeout=55 * 60, env=env)
+                if return_code != 0:
+                    raise RuntimeError(
+                        "ace-caption exited with code " + str(return_code) + ":\n"
+                        + "\n".join(output[-35:])
+                    )
+                backend_line = next((line for line in output if "MOSS backend:" in line), "")
+                if not backend_line:
+                    raise RuntimeError(
+                        "ace-caption did not report MOSS backend initialization:\n"
+                        + "\n".join(output[-35:])
+                    )
+                if use_cuda and "CUDA" not in backend_line.upper():
+                    raise RuntimeError("MOSS did not initialize a CUDA backend: " + backend_line)
+                if not use_cuda and "CPU" not in backend_line.upper():
+                    raise RuntimeError("MOSS CPU backend mismatch: " + backend_line)
+                expected_threads = "CPU threads: " + str(CPU_THREADS)
+                if expected_threads not in backend_line:
+                    raise RuntimeError(
+                        "MOSS backend thread count mismatch; expected "
+                        + expected_threads + ", actual backend line: " + backend_line
+                    )
+                review["runtime"]["cpu_threads_actual"] = CPU_THREADS
+                review["runtime"]["backend_line"] = backend_line
+                if not output_file.is_file():
+                    raise RuntimeError("ace-caption finished without creating a report file")
+                result = output_file.read_text(encoding="utf-8", errors="replace").strip()
+                if not result:
+                    raise RuntimeError("ace-caption finished with an empty listening report")
+                return result
 
             log(
                 "starting MOSS-Music on " + format(duration, ".1f") + "s FLAC"
                 if duration is not None else "starting MOSS-Music"
             )
-            return_code, output = run_command(command, timeout=55 * 60, env=env)
-            backend_line = next((line for line in output if "MOSS backend:" in line), "")
-            expected_threads = "CPU threads: " + str(CPU_THREADS)
-            if not backend_line:
-                raise RuntimeError("ace-caption did not report MOSS backend initialization")
-            if expected_threads not in backend_line:
-                raise RuntimeError(
-                    "MOSS backend thread count mismatch; expected "
-                    + expected_threads + ", actual backend line: " + backend_line
-                )
-            review["runtime"]["cpu_threads_actual"] = CPU_THREADS
-            if return_code != 0:
-                raise RuntimeError(
-                    "ace-caption exited with code " + str(return_code) + ":\n"
-                    + "\n".join(output[-20:])
-                )
-            if not output_file.is_file():
-                raise RuntimeError("ace-caption finished without creating a report file")
-            body = output_file.read_text(encoding="utf-8", errors="replace").strip()
+            candidate_models = (
+                [("Q8_0", models_dir / "moss-lm-q8_0.gguf"),
+                 ("Q4_K_M", models_dir / "moss-lm-q4_k_m.gguf")]
+                if use_cuda
+                else [("Q4_K_M", models_dir / "moss-lm-q4_k_m.gguf")]
+            )
+            body = ""
+            for index, (quantization, lm_path) in enumerate(candidate_models):
+                output_file.unlink(missing_ok=True)
+                try:
+                    body = run_model(lm_path)
+                    review["language_model_quantization"] = quantization
+                    review["runtime"]["selected_quantization"] = quantization
+                    log("selected language-model quantization: " + quantization)
+                    break
+                except Exception as model_exc:
+                    message = str(model_exc).lower()
+                    oom_signals = (
+                        "out of memory", "cuda error 2", "cuda_error_out_of_memory",
+                        "cudamalloc", "failed to allocate", "allocation failed",
+                        "not enough memory", "alloc failed", "cublas_status_alloc_failed",
+                        "cuda malloc failed", "out of device memory",
+                    )
+                    is_oom = any(signal in message for signal in oom_signals)
+                    if use_cuda and index == 0 and is_oom:
+                        log("Q8_0 ran out of available GPU memory; retrying with Q4_K_M")
+                        continue
+                    raise
             if not body:
-                raise RuntimeError("ace-caption finished with an empty listening report")
+                raise RuntimeError("MOSS inference completed without a report body")
             review["status"] = "success"
-            review["result_file"] = "build/music_review.md"
+            review["result_file"] = "music_review.md"
             review["inference"] = {
                 "max_seconds": max_seconds,
                 "max_tokens": 1024,
                 "temperature": 0.0,
                 "seed": 20261209,
+                "language_model": review["language_model_quantization"],
             }
             log("listening review completed")
     except Exception as exc:
