@@ -56,14 +56,14 @@ MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub
 ### 首次启用
 
 1. 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中添加 Repository secret：名称为 `KAGGLE_API_TOKEN`，值为 Kaggle 账户的 API access token（`KGAT_...`）。
-2. 打开 **Actions → Prepare Kaggle MOSS Runtime → Run workflow**，手动运行一次。该工作流向 Kaggle 提交私有的 `moss-music-runtime` CPU Kernel。
-3. 等待工作流显示成功。该 Kernel 会把模型权重和 HOT-Step CUDA 运行文件写入 `/kaggle/working/moss_runtime`，作为 Kernel output 持久化。后续 GPU Kernel 通过 `kernel_sources` 挂载它，不再下载模型。
+2. 可以提前打开 **Actions → Prepare Kaggle MOSS Runtime → Run workflow**，手动预热 CPU Runtime；也可以直接推送一次音乐构建，由 `Render music` 自动检测并执行 CPU 准备阶段。
+3. CPU Kernel 会把模型权重和 HOT-Step CUDA 运行文件写入 `/kaggle/working/moss_runtime`，作为 Kernel output 持久化。后续构建检测到该 Runtime 已完成就直接复用，不再重新下载模型。
 
 准备阶段不请求 GPU。准备内容包括 Q8_0 语言模型、Q4_K_M 备用语言模型、F16 音频塔，以及 HOT-Step CPP v1.6.0 的 Linux CUDA 12.8 预编译运行时。这里使用上游已经发布的 CUDA 二进制包；无需在 Kaggle GPU 会话里编译或安装 CUDA 工具链。
 
 ### 每次构建
 
-音乐构建完成后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再提交 Kaggle 私有 GPU Kernel `moss-music-review`。它使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载之前持久化的运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
+音乐构建完成后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再检查持久化 CPU Runtime。若它尚不存在或上次准备失败，工作流先提交并等待私有 CPU Kernel 完成；只有准备完成后才提交 Kaggle GPU Kernel `moss-music-review`。GPU Kernel 使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载持久化运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
 
 ### 显存与量化策略
 
@@ -76,7 +76,7 @@ MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub
 
 - 评审报告仍为 `build/music_review.md`、`build/music_review.json`，同时合并回 `build/report.json` 并写入 Actions Summary。
 - 没有配置 `KAGGLE_API_TOKEN` 时，MOSS 步骤标记为 `skipped`，音乐构建、FLAC 发布与 FFT 分析仍会继续。
-- 已配置 Token 但尚未运行一次 CPU 准备工作流时，评审会提示先准备持久化 Runtime，不会擅自启动 GPU 准备流程。
+- 已配置 Token 但尚未准备持久化 Runtime 时，工作流会先运行 CPU-only 准备，不会在模型下载或 CUDA 运行时准备阶段占用 T4。
 - Kaggle Kernel 设为私有；模型文件保留在你的 Kaggle Kernel output 中。GitHub Actions 只取回评审报告和诊断日志，不会把约 15 GB 的模型文件上传到 GitHub Artifacts。
 - 解释边界：模型提供听感描述和定性意见，不是客观音频质量评分器。精确调性、速度等事实仍以 MIDI 和本地分析为准；Q4_K_M 与 Q8_0 的音质差异尚无本项目独立对照结果。评审不会自动改写 MMD。
 

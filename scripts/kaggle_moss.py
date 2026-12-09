@@ -20,6 +20,7 @@ REVIEW_KERNEL = "moss-music-review"
 KAGGLE_PUSH_TIMEOUT = 7200
 PREPARE_POLL_TIMEOUT = 5 * 60 * 60
 REVIEW_POLL_TIMEOUT = 3 * 60 * 60
+KAGGLE_CLI_VERSION = "2.2.5"
 AUDIO_URL = (
     "https://github.com/liuxunchenglxc/my_midi_for_llm/"
     "releases/download/latest-audio/imperial_garden.flac"
@@ -45,11 +46,23 @@ def run(command, *, check=True, timeout=1800, cwd=None):
 
 
 def ensure_cli():
-    # Keep the Kaggle CLI current: access-token auth and kernel-source metadata
-    # behavior must match the current KGAT_ API implementation.
+    # Kaggle CLI 2.2.5 imports six at startup, although six is missing from its
+    # declared install requirements. Install it explicitly and smoke-test the
+    # actual API module before any Kaggle request is made.
     run(
-        [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--upgrade", "kaggle"],
+        [
+            sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+            "--upgrade", "kaggle==" + KAGGLE_CLI_VERSION, "six",
+        ],
         timeout=900,
+    )
+    run(
+        [
+            sys.executable, "-c",
+            "import six; from kaggle.api.kaggle_api_extended import KaggleApi; "
+            "print('Kaggle CLI import check passed')",
+        ],
+        timeout=120,
     )
 
 
@@ -121,14 +134,19 @@ def push_kernel(folder, kernel_id, *, gpu, timeout_seconds):
     return versioned_id
 
 
+def read_kernel_status(kernel_id):
+    result = run(["kaggle", "kernels", "status", kernel_id], check=False, timeout=120)
+    output = (result.stdout or "") + "\n" + (result.stderr or "")
+    match = re.search(r'has status\s+"([^"]+)"', output, re.IGNORECASE)
+    status = match.group(1).upper().split(".")[-1] if match else ""
+    return result, status, output
+
+
 def wait_for_kernel(kernel_id, max_seconds):
     started = time.monotonic()
     last_status = ""
     while time.monotonic() - started < max_seconds:
-        result = run(["kaggle", "kernels", "status", kernel_id], check=False, timeout=120)
-        output = (result.stdout or "") + "\n" + (result.stderr or "")
-        match = re.search(r'has status\s+"([^"]+)"', output, re.IGNORECASE)
-        status = match.group(1).upper().split(".")[-1] if match else ""
+        result, status, output = read_kernel_status(kernel_id)
         if status and status != last_status:
             print(f"[kaggle] {kernel_id}: {status}", flush=True)
             last_status = status
@@ -151,6 +169,16 @@ def prepare():
     with tempfile.TemporaryDirectory(prefix="kaggle-moss-prepare-") as temp:
         folder = Path(temp)
         metadata, owner = init_metadata(folder)
+        kernel_id = f"{owner}/{RUNTIME_KERNEL}"
+        _, status, status_output = read_kernel_status(kernel_id)
+        if status == "COMPLETE":
+            print("[runtime] persistent CPU runtime is already complete; reusing it.", flush=True)
+            return 0
+        if status in {"QUEUED", "PENDING", "STARTING", "RUNNING"}:
+            print("[runtime] an existing CPU preparation is active; waiting for it.", flush=True)
+            wait_for_kernel(kernel_id, PREPARE_POLL_TIMEOUT)
+            return 0
+
         prepare_source_path = ROOT / "scripts" / "kaggle_moss_prepare.py"
         prepare_source = prepare_source_path.read_text(encoding="utf-8")
         compile(prepare_source, str(prepare_source_path), "exec")
@@ -159,6 +187,8 @@ def prepare():
             folder, metadata, owner=owner, slug=RUNTIME_KERNEL,
             title="MOSS Music Runtime", code_file="prepare.py", gpu=False,
         )
+        if status_output.strip():
+            print("[runtime] prior runtime status was " + (status or "unknown") + "; submitting a CPU-only version.", flush=True)
         versioned = push_kernel(folder, kernel_id, gpu=False, timeout_seconds=KAGGLE_PUSH_TIMEOUT)
         wait_for_kernel(versioned, PREPARE_POLL_TIMEOUT)
         print(
@@ -392,21 +422,16 @@ def save_skipped(reason):
 def review():
     if not require_token():
         return save_skipped("未配置 Kaggle API Token，本次仅跳过 MOSS 听音；音乐渲染、FLAC 发布与 FFT 构建照常完成。")
-    ensure_cli()
     BUILD.mkdir(parents=True, exist_ok=True)
+    # This function is idempotent: a completed persistent CPU runtime is reused;
+    # if it is absent or failed, CPU-only preparation runs before any GPU request.
+    prepare()
     with tempfile.TemporaryDirectory(prefix="kaggle-moss-review-") as temp:
         temp_root = Path(temp)
         kernel_folder = temp_root / "kernel"
         kernel_folder.mkdir()
         metadata, owner = init_metadata(kernel_folder)
         runtime_id = f"{owner}/{RUNTIME_KERNEL}"
-
-        status_check = run(["kaggle", "kernels", "status", runtime_id], check=False, timeout=120)
-        if status_check.returncode != 0 or '"COMPLETE"' not in status_check.stdout.upper():
-            raise RuntimeError(
-                "Persistent CPU runtime is not ready. Run the GitHub Actions workflow "
-                "Prepare Kaggle MOSS Runtime once before the next music review."
-            )
 
         music_source_path = ROOT / "scripts" / "music_review.py"
         music_source = music_source_path.read_text(encoding="utf-8")
