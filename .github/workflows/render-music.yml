@@ -23,7 +23,6 @@ jobs:
     name: Compile MIDI, render FLAC, FFT and listen
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    continue-on-error: true
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
