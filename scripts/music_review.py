@@ -67,7 +67,7 @@ INPUT FACTS
 
 HARD SOURCE-FACT RULES
 1. The source matrix is authoritative. A track with 0 note onsets in a section has no MIDI notes in that section and cannot be the audible foreground there. Never claim that it plays, leads, sings, sustains or is prominent in that section. A positive count means only that notes exist; it does not prove that the rendered sound is individually identifiable.
-2. Keep musical bars and clock time separate. "Bar 13" is a measure number, not 13 seconds. Use only the clock-time ranges printed in the section map. In this 76 BPM, 4/4 composition, bar 13 begins at about 00:37.895 (displayed as 00:38), not at 00:13. Never convert a bar number into seconds by reading the same number as a timestamp.
+2. Keep musical bars and clock time separate. "Bar 13" is a measure number, not 13 seconds. Use only the computed clock-time ranges printed in the section map. Never convert a bar number into seconds by reading the same number as a timestamp.
 3. Preserve all six section boundaries exactly. Do not merge development and reprise, or move the ending. The last musical section ends at the MMD/MIDI end time. The FLAC may contain a short render tail after the last note; that tail is not a new musical section.
 4. Distinguish MMD intent from hearing. A declared lead role is the composition's intention, not evidence that the instrument is audible. If the intended lead is masked, describe the audible mismatch; do not rewrite the source facts.
 5. The MIDI is the source of exact pitches, bars, velocities and controller events. Do not claim to infer those exact values by ear.
@@ -493,10 +493,11 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
                 f"| exact {section['start_seconds']:.3f}–{section['end_seconds']:.3f}s "
                 f"| declared role: {intent}"
             )
-        prompt_lines.append(
-            "UNIT CHECK: bar 13 begins at 37.895 seconds (displayed 00:38), not at 13 seconds. "
-            "Bar numbers are score positions only."
-        )
+        for section in context["sections"][1:]:
+            prompt_lines.append(
+                f"UNIT CHECK: bar {section['bar']} begins at {section['start_seconds']:.3f}s "
+                f"(clock {section['time_range']}); it does not begin at {section['bar']} seconds."
+            )
     else:
         prompt_lines.append("- No reliable MMD section timeline was available for this run.")
 
@@ -607,6 +608,8 @@ def _clock_time_to_seconds(value: str) -> float:
 
 
 def _recommendation_payload(body: str) -> tuple[dict[str, Any] | None, str | None]:
+    if body.count("BEGIN_RECOMMENDATIONS_JSON") != 1 or body.count("END_RECOMMENDATIONS_JSON") != 1:
+        return None, "必须且只能包含一个结构化建议 JSON 块。"
     match = re.search(
         r"BEGIN_RECOMMENDATIONS_JSON\s*(\{.*?\})\s*END_RECOMMENDATIONS_JSON",
         body,
@@ -682,6 +685,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
     time_range_mismatches: list[dict[str, Any]] = []
     bar_range_mismatches: list[dict[str, Any]] = []
     track_time_conflicts: list[dict[str, Any]] = []
+    missing_sections: list[dict[str, Any]] = []
 
     for line_number, line in enumerate(body.splitlines(), start=1):
         normal_line = _normalise_audit_text(line)
@@ -784,6 +788,24 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                                 "line": line.strip(),
                             })
 
+    normal_body = _normalise_audit_text(body)
+    for section in sections:
+        if not any(_normalise_audit_text(alias) in normal_body for alias in _section_aliases(section)):
+            missing_sections.append({
+                "section_id": section.get("id"),
+                "section": section.get("label"),
+            })
+
+    freeform_edit_claims: list[str] = []
+    if section_three:
+        section_three_text = section_three.group(1).strip()
+        for line in section_three_text.splitlines():
+            has_action = re.search(r"建议|推荐|提高|提升|降低|增加|减少|调整|修改|延长|缩短|减弱|增强", line)
+            has_target = re.search(r"钢琴|大提琴|小提琴|弦乐|合成器|垫音|CC11|力度|velocity", line, re.IGNORECASE)
+            has_negation = re.search(r"没有|不建议|无须|不需要|暂无|无候选|不作修改", line)
+            if has_action and has_target and not has_negation:
+                freeform_edit_claims.append(line.strip())
+
     payload, payload_error = _recommendation_payload(body)
     structured_errors: list[str] = []
     validated_recommendations: list[dict[str, Any]] = []
@@ -805,14 +827,18 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
             if track is None:
                 structured_errors.append(prefix + "track_id 不存在：" + track_id)
                 continue
-            try:
-                start_bar = int(recommendation["start_bar"])
-                end_bar = int(recommendation["end_bar"])
-            except (KeyError, TypeError, ValueError):
+            start_value = recommendation.get("start_bar")
+            end_value = recommendation.get("end_bar")
+            if (
+                isinstance(start_value, bool) or not isinstance(start_value, int)
+                or isinstance(end_value, bool) or not isinstance(end_value, int)
+            ):
                 structured_errors.append(prefix + "必须提供整数 start_bar 和 end_bar。")
                 continue
+            start_bar = start_value
+            end_bar = end_value
             section_start = int(section["bar"])
-            section_end = int(section.get("end_bar", section["end_bar_exclusive"] - 1))
+            section_end = int(section["end_bar"]) if "end_bar" in section else int(section["end_bar_exclusive"]) - 1
             if start_bar < section_start or end_bar > section_end or start_bar > end_bar:
                 structured_errors.append(
                     prefix + f"小节范围 {start_bar}–{end_bar} 超出段落边界 {section_start}–{section_end}。"
@@ -834,11 +860,15 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                 continue
 
             if parameter == "velocity_delta":
-                delta = recommendation.get("delta")
-                if isinstance(delta, bool) or not isinstance(delta, (int, float)):
-                    structured_errors.append(prefix + "velocity_delta 必须提供数值 delta。")
+                expected_keys = {"section_id", "track_id", "start_bar", "end_bar", "parameter", "delta", "audible_evidence"}
+                if set(recommendation) != expected_keys:
+                    structured_errors.append(prefix + "velocity_delta 字段集合不符合规定 schema。")
                     continue
-                if not float(delta).is_integer() or not 1 <= abs(int(delta)) <= 6:
+                delta = recommendation.get("delta")
+                if isinstance(delta, bool) or not isinstance(delta, int):
+                    structured_errors.append(prefix + "velocity_delta 必须提供整数 delta。")
+                    continue
+                if not 1 <= abs(delta) <= 6:
                     structured_errors.append(prefix + "velocity_delta 必须是 -6 至 +6 之间的非零整数。")
                     continue
                 scoped_velocity = [
@@ -854,6 +884,10 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                     structured_errors.append(prefix + "力度改动会使 MIDI velocity 超出 1–127。")
                     continue
             elif parameter == "cc11_set":
+                expected_keys = {"section_id", "track_id", "start_bar", "end_bar", "parameter", "bar", "current_value", "value", "audible_evidence"}
+                if set(recommendation) != expected_keys:
+                    structured_errors.append(prefix + "cc11_set 字段集合不符合规定 schema。")
+                    continue
                 bar = recommendation.get("bar")
                 current_value = recommendation.get("current_value")
                 new_value = recommendation.get("value")
@@ -901,6 +935,10 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
         warnings.append("段落小节范围错误：模型把段落或建议范围扩展到实际 marker 边界之外。")
     if track_time_conflicts:
         warnings.append("轨道进入时间错误：模型声称轨道在没有 MIDI 音符的时刻开始或接续。")
+    if missing_sections:
+        warnings.append("段落评审不完整：模型没有逐一覆盖所有 MMD 段落。")
+    if freeform_edit_claims:
+        warnings.append("建议区包含未进入结构化 JSON 契约的自由文本修改指令。")
     if structured_errors:
         warnings.extend(structured_errors)
 
@@ -923,6 +961,8 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
         "section_time_range_mismatches": time_range_mismatches,
         "section_bar_range_mismatches": bar_range_mismatches,
         "track_entry_time_conflicts": track_time_conflicts,
+        "missing_sections": missing_sections,
+        "freeform_edit_claims": freeform_edit_claims,
         "structured_recommendation_errors": structured_errors,
         "validated_recommendations": validated_recommendations,
         "approved_recommendations": approved,
@@ -979,6 +1019,8 @@ def persist(review: dict[str, Any], body: str = "") -> None:
             ("section_time_range_mismatches", "段落时间范围冲突"),
             ("section_bar_range_mismatches", "段落小节范围冲突"),
             ("track_entry_time_conflicts", "轨道进入时间冲突"),
+            ("missing_sections", "未覆盖段落"),
+            ("freeform_edit_claims", "自由文本建议"),
             ("structured_recommendation_errors", "结构化建议问题"),
         ):
             items = audit.get(key, [])
