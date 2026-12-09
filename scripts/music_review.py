@@ -752,7 +752,7 @@ def main() -> int:
                 [
                     ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                     "-i", str(AUDIO), "-map", "0:a:0", "-vn",
-                    "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+                    "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le",
                     str(AUDIO_WAV),
                 ],
                 capture_output=True,
