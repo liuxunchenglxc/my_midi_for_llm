@@ -83,13 +83,16 @@ jobs:
 
           # One immutable, commit-addressed release for every successful build.
           if gh release view "$immutable_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$immutable_tag" "$versioned_asset" --clobber --repo "$GITHUB_REPOSITORY"
+            if ! gh release view "$immutable_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "imperial-garden-${short_sha}.flac"; then
+              gh release upload "$immutable_tag" "$versioned_asset" --repo "$GITHUB_REPOSITORY"
+            fi
           else
+            printf 'Source commit: %s\\nMMD SHA-256: %s\\nAsset: imperial-garden-%s.flac\\n' "$GITHUB_SHA" "$source_sha" "$short_sha" > release-notes.md
             gh release create "$immutable_tag" "$versioned_asset" \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "御苑闲庭 · Audio build ${short_sha}" \
-              --notes "Source commit: ${GITHUB_SHA}\nMMD SHA-256: ${source_sha}\nAsset: imperial-garden-${short_sha}.flac"
+              --notes-file release-notes.md
           fi
           echo "versioned_tag=${immutable_tag}" >> "$GITHUB_OUTPUT"
           echo "versioned_asset=imperial-garden-${short_sha}.flac" >> "$GITHUB_OUTPUT"
