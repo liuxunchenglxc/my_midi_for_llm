@@ -259,7 +259,7 @@ def main() -> int:
                         "FLAC encoding",
                         [
                             ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
-                            "-af", "loudnorm=I=-18:TP=-1.0:LRA=8",
+                            "-af", "loudnorm=I=-18:TP=-1.0:LRA=12",
                             "-ar", "44100", "-sample_fmt", "s16",
                             "-c:a", "flac", "-compression_level", "8", str(FLAC),
                         ],
