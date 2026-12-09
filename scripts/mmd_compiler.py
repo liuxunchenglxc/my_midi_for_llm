@@ -118,7 +118,7 @@ def compile_file(source: Path, destination: Path) -> dict[str, Any]:
     if ppq <= 0 or tempo <= 0 or numerator <= 0 or denominator <= 0:
         raise ValueError("PPQ, tempo, and time signature values must be positive")
 
-    midi = MidiFile(type=1, ticks_per_beat=ppq)
+    midi = MidiFile(type=1, ticks_per_beat=ppq, charset="utf-8")
     source_tracks = list(document.tracks)
     if not source_tracks and document.events:
         # Keep simple single-track MMD documents supported as well.
@@ -194,7 +194,7 @@ def compile_file(source: Path, destination: Path) -> dict[str, Any]:
     destination.parent.mkdir(parents=True, exist_ok=True)
     midi.save(destination)
 
-    check = MidiFile(destination)
+    check = MidiFile(destination, charset="utf-8")
     return {
         "tracks": len(check.tracks),
         "events": total_events,

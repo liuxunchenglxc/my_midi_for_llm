@@ -91,7 +91,7 @@ def find_soundfont() -> Path | None:
 def inspect_midi(path: Path) -> dict[str, Any]:
     import mido
 
-    midi = mido.MidiFile(path)
+    midi = mido.MidiFile(path, charset="utf-8")
     note_on_count = 0
     programs: list[dict[str, int]] = []
     track_info: list[dict[str, Any]] = []
