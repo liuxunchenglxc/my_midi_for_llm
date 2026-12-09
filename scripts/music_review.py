@@ -225,12 +225,6 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
     except (OSError, json.JSONDecodeError):
         report = {}
 
-    if not source_text:
-        raise RuntimeError(
-            "The matching MMD source could not be loaded from build/report.json; "
-            "MOSS review requires the exact source file for v3 context."
-        )
-
     midi = report.get("midi", {}) if isinstance(report, dict) else {}
     midi_duration = midi.get("duration_seconds")
     if midi_duration is not None:
@@ -251,6 +245,12 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
                 source_text = candidate.read_text(encoding="utf-8")
         except (OSError, ValueError):
             source_text = ""
+
+    if not source_text:
+        raise RuntimeError(
+            "The matching MMD source could not be loaded from build/report.json; "
+            "MOSS review requires the exact source file for v3 context."
+        )
 
     tempo_match = re.search(
         r"(?m)^tempo:\s*([0-9]+(?:\.[0-9]+)?)\s*$", source_text
