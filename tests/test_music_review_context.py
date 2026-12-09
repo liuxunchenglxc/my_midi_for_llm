@@ -193,7 +193,7 @@ END_RECOMMENDATIONS_JSON"""
         self.assertTrue(audit["source_section_track_conflicts"])
         self.assertTrue(audit["track_entry_time_conflicts"])
         self.assertTrue(audit["section_time_range_mismatches"])
-        self.assertTrue(audit["missing_sections"] == [])
+        self.assertTrue(audit["missing_sections"])
 
     def test_structured_velocity_edit_passes_when_scope_is_verified(self) -> None:
         context = self.make_context()
