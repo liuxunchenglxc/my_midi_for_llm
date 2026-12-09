@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -21,6 +22,7 @@ AUDIO_WAV = BUILD / "music_review_input.wav"
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
 BUILD_REPORT = BUILD / "report.json"
+PROMPT_OUTPUT = BUILD / "music_review.prompt.txt"
 
 HOT_STEP_VERSION = "v1.6.0"
 HOT_STEP_CPU_URL = (
@@ -53,55 +55,206 @@ MIN_MODEL_BYTES = {
 }
 CPU_THREADS = 4
 
-PROMPT = """You are an experienced music-production listening analyst. Your job is to listen to the supplied audio and identify the most useful, evidence-based improvements for the arrangement, instrumentation, timbre, performance feel, and mix.
+PROMPT = "You are an evidence-driven listening analyst for MIDI-based music production. Analyse the supplied audio and identify only the most useful, audible, actionable improvements.\n\nIMPORTANT: THIS IS A SYNTHESIZED MIDI RENDER, NOT A LIVE RECORDING.\nThe verified source/render context is appended after these instructions. The audio was produced by rendering MIDI through FluidSynth with a General MIDI SoundFont. The model input is a mono downmix. There is no live pianist, cellist, violinist, microphone, preamplifier, acoustic recording room, or recorded piano pedal performance.\n\nHOW TO USE THE VERIFIED CONTEXT\n- The track inventory, MIDI note counts, GM program assignments, scale validation and section timeline come from the current build report and MMD source. They are authoritative about what was encoded in the MIDI, not about what is perceptually audible.\n- A MIDI track can exist while being too quiet, masked, or timbrally difficult to distinguish. If you cannot clearly hear a listed part, say \"not clearly distinguishable in the rendered mix\" or \"possibly masked\"; never claim that the track is absent from the source.\n- Do not refer to an imaginary \"basic description\", \"track description\", score notes, or prior listening report. Only the verified context below is available.\n- Use the supplied section timeline to anchor approximate timestamps. Do not invent exact timestamps or claim greater precision than the audio supports.\n- Do not repeat tempo, scale, pitch, key, chord or note-count facts as if you inferred them by ear. The build report has already verified the MIDI facts; focus on the rendered sound.\n\nRENDER-AWARE DIAGNOSTIC RULES\n- Evaluate audible balance, masking, register overlap, melodic prominence, phrase shape, texture density, entrances and exits, note length, articulation, velocity/expression balance, GM patch suitability, and the ending.\n- Suggestions must be implementable in this project's MMD/MIDI workflow: small changes to note velocity, CC7/CC11 expression, register, voicing, note density, note duration, event timing, track entrances/exits, or GM program choice.\n- If timing looseness would help, describe a specific, modest MIDI event-timing adjustment. Do not describe a human performer adding rubato.\n- If dynamics need shaping, describe MIDI velocity or controller changes. Do not attribute them to a pianist's touch, bowing, breathing or physical technique.\n- Do not recommend microphone placement, preamps, acoustic treatment, recording-room changes, piano pedals, or live-performance technique. Those are not part of this rendering process.\n- Do not recommend EQ, compression, reverb plugins or mastering changes unless you can tie the proposal to a processing control that is actually available in this repository. A perceived thin or bright timbre may be a GM SoundFont/patch characteristic; label that uncertainty instead of inventing a recording-chain fault.\n- The model receives mono audio. Do not describe left/right position, stereo width, panning, or stereo imaging.\n- Never claim you inspected a waveform, spectrogram, score, or MIDI unless that material is explicitly included in the verified context. Do not claim repeated listening or measurement you did not perform.\n- Separate audible fact, interpretation, and subjective preference. Name an instrument only when its timbre is reasonably identifiable; otherwise describe register, attack, sustain and musical role.\n- Do not force three criticisms. If no reliable change is supported, say so.\n\nOUTPUT LANGUAGE: Simplified Chinese.\n\nOUTPUT FORMAT\n一、整体听感\n用两三句话概括实际听到的主要声音、前景声部、织体和段落变化。\n\n二、声部可辨识度\n逐一检查已列出的 MIDI 声部。每项使用以下一种状态：清晰可辨、可辨但偏弱、与其他声部混杂、未能可靠辨识。给出简短的听觉依据；不要把“未能辨识”写成“源文件不存在”。\n\n三、最值得尝试的 MMD 修改\n最多三项，按预期听感收益排序。每项必须写：\n- 位置：优先使用已提供的段落名和近似 mm:ss 时间范围。\n- 可复听现象：描述音频中实际出现的声音。\n- 判断：说明可能属于声部平衡、遮蔽、音区、音色、节奏、织体、段落衔接或尾声问题。\n- 最小改动：指出要调整的 MIDI 声部及方向；优先给相对变化，不要凭空编造音符或控制器的当前数值。\n- 预期作用：说明怎样改善可辨识度、层次或段落推进。\n- 置信度：高 / 中 / 低，并说明不确定性。\n\n四、值得保留的部分\n最多指出两项，必须对应清楚的听觉证据。\n\n五、无法可靠判断的内容\n列出单声道输入、GM 音色相似性、混音遮蔽或其他输入限制导致的判断边界。\n\n最终一致性检查：\n- 不要在整体听感中说结尾自然淡出，又在修改建议中无证据地说结尾硬切。\n- 不要把音色库合成音误写成真实钢琴录音。\n- 不要把 MIDI 中存在但听不清的声部说成不存在。\n- 每条修改建议都必须对应前面描述的听觉现象；没有证据就不提出。"
 
-This is a diagnostic listening task, not a promotional review or a music-appreciation essay. Do not try to make the track sound better in words. Prioritize accurate observations and actionable findings over compliments.
+GM_PROGRAM_NAMES = {
+    0: "Acoustic Grand Piano",
+    4: "Electric Piano 1",
+    40: "Violin",
+    42: "Cello",
+    48: "String Ensemble 1",
+    89: "Warm Pad",
+}
 
-EVIDENCE AND SCOPE
-- Base every claim only on audible evidence in the supplied audio. Do not infer facts from the filename, title, track description, presumed composer intent, or outside information.
-- The supplied audio is MONO. Do not describe left/right placement, stereo width, panning, or instruments positioned on either side of the soundstage.
-- Identify sound sources conservatively. Name an instrument only when its timbre is reasonably clear. Otherwise describe the audible register, timbre, attack, sustain, and musical role, and explicitly mark the source as uncertain.
-- Do not guess exact BPM, key, scale, chord names, pitches, time signature, playing technique, room type, recording venue, or production equipment. These require separate verification.
-- Do not claim that a passage uses or avoids a particular scale. Describe only the audible melodic character.
-- Separate (a) what you can clearly hear, (b) your interpretation of why it may be a problem, and (c) subjective taste. Do not present a preference as an objective defect.
-- Never invent timestamps. Use approximate mm:ss locations only when you can confidently locate the event in the full recording. Otherwise say that the location is uncertain.
 
-LISTENING PRIORITIES
-1. Melody and phrasing: Is the foreground idea easy to follow? Does it have a recognizable contour or motif? Do phrases breathe and resolve naturally? Does the melodic material develop, repeat meaningfully, or become monotonous?
-2. Arrangement and voice interaction: Is the lead masked by accompaniment? Do layers compete in the same register? Are there unnecessary overlaps, excessive density, weak bass support, or passages where an important voice disappears?
-3. Timbre and articulation: Do sounds feel natural and distinct? Are attacks too sharp, notes too short or too sustained, transitions awkward, or tones harsh, hollow, synthetic, or muddy? Describe the audible evidence rather than guessing the instrument.
-4. Dynamics and form: Does the music change enough over time? Are entrances, exits, transitions, build-ups, returns, and the ending convincing? Does the texture become static or unexpectedly crowded?
-5. Audio defects: Listen for clipping, distortion, clicks, noise, abrupt cuts, truncated decays, unintended silence, or other clearly audible rendering faults.
+def format_review_time(seconds: float) -> str:
+    total = max(0, int(round(seconds)))
+    minutes, remainder = divmod(total, 60)
+    return f"{minutes:02d}:{remainder:02d}"
 
-OUTPUT LANGUAGE
-Write the final report in Simplified Chinese. The instructions are in English, but the report must be natural, precise Chinese.
 
-OUTPUT FORMAT
-一、整体听感
-用两三句话概括实际听到的主要声音、织体和变化。避免空泛的风格标签。
+def build_verified_composition_context(audio_duration_seconds: float | None) -> tuple[dict[str, Any], str]:
+    """Build model context only from this run's generated report and MMD source."""
+    context: dict[str, Any] = {
+        "render_chain": "MIDI rendered with FluidSynth and FluidR3 GM SoundFont",
+        "model_input": "16 kHz mono downmix of the rendered FLAC",
+        "audio_duration_seconds": audio_duration_seconds,
+        "tracks": [],
+        "sections": [],
+    }
+    prompt_lines = [
+        "VERIFIED SOURCE AND RENDER CONTEXT",
+        "- This is a FluidSynth-rendered MIDI composition using the FluidR3 GM SoundFont, not a live acoustic recording.",
+        "- The model input is a 16 kHz mono downmix. Stereo placement cannot be assessed.",
+    ]
 
-二、最值得修改的问题
-最多列出三个，按对听感的影响从高到低排序。每项必须包含：
-- 时间位置：尽可能给出约 mm:ss–mm:ss；无法确认时写“位置不确定”。
-- 听到的现象：描述可复听的声音事实，而不是先下结论。
-- 问题判断：说明它可能属于旋律、编曲、声部平衡、音色、动态或渲染问题；不确定时明确标注。
-- 听感影响：说明它怎样影响旋律辨识度、层次、连贯性、空间感或情绪推进。
-- 修改建议：给出幅度尽可能小、可直接尝试的调整方向；不要假定你知道原始 MIDI 或工程设置。
-- 置信度：高 / 中 / 低，并说明不确定性的来源。
+    try:
+        report = json.loads(BUILD_REPORT.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        report = {}
 
-三、值得保留的部分
-最多指出一项真正有辨识度的优点，并给出对应的听觉依据和大致位置。
+    midi = report.get("midi", {}) if isinstance(report, dict) else {}
+    midi_duration = midi.get("duration_seconds")
+    if midi_duration is not None:
+        context["midi_duration_seconds"] = float(midi_duration)
+        if audio_duration_seconds is not None:
+            prompt_lines.append(
+                f"- MIDI note-event duration: {float(midi_duration):.2f} seconds; "
+                f"rendered audio duration: {audio_duration_seconds:.2f} seconds."
+            )
+        else:
+            prompt_lines.append(
+                f"- MIDI note-event duration: {float(midi_duration):.2f} seconds."
+            )
 
-四、无法可靠判断的内容
-列出因单声道输入、音源相似、音质或其他限制而无法确认的事项。不要把“无法判断”写成“没有问题”。
+    program_by_track: dict[int, int] = {}
+    for item in midi.get("program_changes", []) or []:
+        try:
+            program_by_track[int(item["track"])] = int(item["program"])
+        except (KeyError, TypeError, ValueError):
+            continue
 
-重要原则：
-- 不要为了凑足三个问题而强行批评。如果没有明确问题，就写“本次没有找到足够可靠的修改点”，同时说明审听覆盖范围。
-- 也不要因为没有把握就笼统宣布“没有显著缺陷”或“制作完美”。
-- 每个修改建议必须对应前面描述的听觉现象。没有证据支持的建议不要提出。
-- 不要使用“层次丰富”“融合度极高”“声场宽广”“录音高保真”等套话，除非紧接着给出具体、可复听的依据。
-- 不要编造乐器、声部、录音环境、乐理信息或不存在的制作细节。
-- 先找问题，再决定是否有值得保留的优点；不需要刻意保持赞美与批评的篇幅平衡。"""
+    for track in midi.get("tracks", []) or []:
+        try:
+            note_count = int(track.get("notes", 0))
+            track_index = int(track.get("index", -1))
+        except (TypeError, ValueError):
+            continue
+        name = str(track.get("name", "")).strip()
+        if not name or note_count <= 0 or name.lower() == "master":
+            continue
+        program = program_by_track.get(track_index)
+        item = {
+            "index": track_index,
+            "name": name,
+            "note_count": note_count,
+            "gm_program_zero_based": program,
+            "gm_patch": GM_PROGRAM_NAMES.get(program, "unknown") if program is not None else None,
+        }
+        context["tracks"].append(item)
+
+    if context["tracks"]:
+        prompt_lines.append(
+            "- Active MIDI tracks below are verified source parts, not a claim that every part is audible:"
+        )
+        for track in context["tracks"]:
+            patch = track["gm_patch"] or "patch not listed"
+            program = (
+                f", GM program {track['gm_program_zero_based']}"
+                if track["gm_program_zero_based"] is not None else ""
+            )
+            prompt_lines.append(
+                f"  • {track['name']}: {track['note_count']} note events; {patch}{program}."
+            )
+    else:
+        prompt_lines.append("- The build report did not expose a reliable active-track inventory.")
+
+    validation = (
+        midi.get("arrangement_scale_validation")
+        or midi.get("melody_scale_validation")
+        or {}
+    )
+    if validation.get("valid") is True:
+        pitch_classes = validation.get("pitch_classes") or []
+        scale_name = validation.get("scale") or "validated source pitch set"
+        context["scale_validation"] = {
+            "scale": scale_name,
+            "pitch_classes": list(pitch_classes),
+            "valid": True,
+        }
+        prompt_lines.append(
+            "- Build validation confirms the encoded pitch set: "
+            + str(scale_name) + " ("
+            + ", ".join(str(note) for note in pitch_classes)
+            + "). This is source metadata, not an instruction to guess pitches by ear."
+        )
+
+    source_rel = str(report.get("source", "")).strip() if isinstance(report, dict) else ""
+    source_text = ""
+    if source_rel:
+        candidate = (ROOT / source_rel).resolve()
+        try:
+            candidate.relative_to(ROOT.resolve())
+            if candidate.is_file():
+                source_text = candidate.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            source_text = ""
+
+    if source_text:
+        tempo_match = re.search(
+            r"(?m)^tempo:\s*([0-9]+(?:\.[0-9]+)?)\s*$", source_text
+        )
+        ppq_match = re.search(r"(?m)^ppq:\s*(\d+)\s*$", source_text)
+        signature_match = re.search(
+            r"(?m)^time_signature:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*$",
+            source_text,
+        )
+        tempo = float(tempo_match.group(1)) if tempo_match else 0.0
+        ppq = int(ppq_match.group(1)) if ppq_match else 480
+        beats_per_bar = int(signature_match.group(1)) if signature_match else 4
+
+        master_match = re.search(
+            r"(?ms)^@track\s+master\b(.*?)(?=^@track\b|\Z)", source_text
+        )
+        markers: list[dict[str, Any]] = []
+        if master_match and tempo > 0 and ppq > 0:
+            current_position: tuple[int, int, int] | None = None
+            for line in master_match.group(1).splitlines():
+                position_match = re.match(
+                    r"^\s*\[(\d+)\.(\d+)\.(\d+)\]\s*$", line
+                )
+                if position_match:
+                    current_position = tuple(int(value) for value in position_match.groups())
+                    continue
+                marker_match = re.match(r'^\s*-\s*marker\s+"([^"]+)"', line)
+                if marker_match and current_position:
+                    bar, beat, tick = current_position
+                    start_seconds = (
+                        ((bar - 1) * beats_per_bar)
+                        + (beat - 1)
+                        + (tick / ppq)
+                    ) * 60.0 / tempo
+                    markers.append({
+                        "label": marker_match.group(1),
+                        "bar": bar,
+                        "start_seconds": start_seconds,
+                    })
+
+            markers.sort(key=lambda item: item["start_seconds"])
+            for index, marker in enumerate(markers):
+                if index + 1 < len(markers):
+                    end_seconds = markers[index + 1]["start_seconds"]
+                else:
+                    end_seconds = float(midi_duration or marker["start_seconds"])
+                section = {
+                    "label": marker["label"],
+                    "bar": marker["bar"],
+                    "start_seconds": round(marker["start_seconds"], 3),
+                    "end_seconds": round(max(marker["start_seconds"], end_seconds), 3),
+                    "time_range": (
+                        format_review_time(marker["start_seconds"])
+                        + "–"
+                        + format_review_time(max(marker["start_seconds"], end_seconds))
+                    ),
+                }
+                context["sections"].append(section)
+
+    if context["sections"]:
+        prompt_lines.append("- MMD section timeline (approximate; use it to anchor locations):")
+        for section in context["sections"]:
+            prompt_lines.append(
+                f"  • {section['time_range']} {section['label']} "
+                f"(starts at bar {section['bar']})."
+            )
+    else:
+        prompt_lines.append("- No reliable MMD section timeline was available for this run.")
+
+    prompt_lines.extend([
+        "- Treat track inventory as a list of encoded parts, not proof of audibility.",
+        "- If a source part is hard to hear, describe it as weak, masked or not clearly distinguishable; do not call it absent.",
+    ])
+    return context, "\n".join(prompt_lines)
+
 
 
 def log(message: str) -> None:
@@ -281,7 +434,7 @@ def audio_duration(path: Path) -> float | None:
 
 def main() -> int:
     BUILD.mkdir(parents=True, exist_ok=True)
-    for stale in (REPORT_JSON, REPORT_MD, AUDIO_WAV, BUILD / "music_review.raw.txt"):
+    for stale in (REPORT_JSON, REPORT_MD, AUDIO_WAV, BUILD / "music_review.raw.txt", PROMPT_OUTPUT):
         stale.unlink(missing_ok=True)
     backend_mode = os.environ.get("MOSS_BACKEND", "CPU").strip().upper()
     use_cuda = backend_mode == "CUDA"
@@ -446,7 +599,12 @@ def main() -> int:
                 executable.chmod(executable.stat().st_mode | 0o111)
 
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
-            prompt_file.write_text(PROMPT, encoding="utf-8")
+            context_data, context_prompt = build_verified_composition_context(duration)
+            review["verified_composition_context"] = context_data
+            review["runtime"]["review_profile"] = "MIDI-render-aware evidence-first diagnosis v2"
+            prompt_text = PROMPT + "\n\n" + context_prompt + "\n"
+            prompt_file.write_text(prompt_text, encoding="utf-8")
+            PROMPT_OUTPUT.write_text(prompt_text, encoding="utf-8")
             output_file = BUILD / "music_review.raw.txt"
             output_file.unlink(missing_ok=True)
 
