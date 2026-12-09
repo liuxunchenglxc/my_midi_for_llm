@@ -197,7 +197,13 @@ END_RECOMMENDATIONS_JSON"""
 
     def test_structured_velocity_edit_passes_when_scope_is_verified(self) -> None:
         context = self.make_context()
-        body = """BEGIN_RECOMMENDATIONS_JSON
+        body = """引子｜雾面与水光
+主题 A｜沿水而行
+主题 B｜回廊与风
+发展｜曲径转折
+再现｜庭深花明
+尾声｜水静云闲
+BEGIN_RECOMMENDATIONS_JSON
 {"recommendations":[{"section_id":"S2","track_id":"piano","start_bar":5,"end_bar":12,"parameter":"velocity_delta","delta":2,"audible_evidence":"主题段中钢琴音头略被持续弦乐掩蔽，轻微提高其现有音符力度有助于辨识。"}]}
 END_RECOMMENDATIONS_JSON"""
         audit = music_review.audit_model_recommendations(body, context)
