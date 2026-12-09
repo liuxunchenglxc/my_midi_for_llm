@@ -66,7 +66,7 @@ INPUT FACTS
 - The permitted pitch classes are D, E, F#, A and B only.
 
 HARD SOURCE-FACT RULES
-1. The source matrix is authoritative. A section has two different counts: note onsets (new attacks) and overlapping notes (MIDI notes whose durations intersect the section). Zero onsets means no new note begins in that section; a note that began earlier may still sustain into it. Only an overlapping-note count of 0 proves that the track has no MIDI note sounding in that section. Never infer silence from zero onsets alone. A positive overlap count proves only that source notes can sound, not that the rendered part is individually identifiable.
+1. The source matrix is authoritative. A section has two different counts: note onsets (new attacks) and overlapping notes (MIDI notes whose durations intersect the section). Zero onsets means no new note begins in that section; a note that began earlier may still sustain into it. An overlapping-note count of 0 means no MIDI note-on duration is active in that section; a release tail from an earlier note-off may still be audible, but it is not an actively sustained part or inner voice. Never infer silence from zero onsets alone. A positive overlap count proves only that source notes can sound, not that the rendered part is individually identifiable.
 2. Keep musical bars and clock time separate. "Bar 13" is a measure number, not 13 seconds. Use only the computed clock-time ranges printed in the section map. Never convert a bar number into seconds by reading the same number as a timestamp.
 3. Preserve all six section boundaries exactly. Do not merge development and reprise, or move the ending. The last musical section ends at the MMD/MIDI end time. The FLAC may contain a short render tail after the last note; that tail is not a new musical section.
 4. Distinguish MMD intent from hearing. A declared lead role is the composition's intention, not evidence that the instrument is audible. If the intended lead is masked, describe the audible mismatch; do not rewrite the source facts.
@@ -101,7 +101,7 @@ Use two or three sentences. Describe only what is audible.
 Write exactly six separate subsections, in the same order as the section map. For each, include:
 - exact section name, clock-time range and bar range;
 - declared role;
-- tracks with zero overlapping notes (state that no source note can sound in this section); separately identify any track with zero new note onsets but sustained notes carried in from an earlier section;
+- tracks with zero overlapping notes (state that no active MIDI note overlaps the section; identify any audible residue as a release tail, not an active part); separately identify tracks with zero new note onsets but notes carried in from an earlier section;
 - audible foreground/background if identifiable, otherwise state the uncertainty;
 - any intended-lead versus perceived-foreground mismatch.
 Do not merge sections.
@@ -512,7 +512,7 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         prompt_lines.append("- No reliable MMD section timeline was available for this run.")
 
     if context["tracks"]:
-        prompt_lines.append("SECTION-BY-TRACK NOTE MATRIX (exact MIDI counts shown as onsets/overlapping notes; 0 overlapping notes means silence, while 0 onsets may still include a sustained carry-in):")
+        prompt_lines.append("SECTION-BY-TRACK NOTE MATRIX (exact MIDI counts shown as onsets/overlapping notes; 0 overlapping notes means no active MIDI note (release tails may remain), while 0 onsets may still include a sustained carry-in):")
         header = "section | " + " | ".join(track["name"] for track in context["tracks"])
         prompt_lines.append("  " + header)
         for section in context["sections"]:
@@ -768,7 +768,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                         line,
                     )
                     negative_claim = re.search(
-                        r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符",
+                        r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符|残响|释放尾音|release tail|尾音",
                         line,
                     )
                     if positive_claim and not negative_claim:
@@ -848,7 +848,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                     line,
                 )
                 negative_claim = re.search(
-                    r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符|未进入",
+                    r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符|未进入|残响|释放尾音|release tail|尾音",
                     line,
                 )
                 if positive_claim and not negative_claim:
