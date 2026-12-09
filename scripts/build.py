@@ -352,7 +352,7 @@ def main() -> int:
                 rendered = recorder.step(
                     "FluidSynth rendering",
                     [
-                        fluidsynth, "-ni", "-g", "0.62", "-r", "44100", "-F",
+                        fluidsynth, "-ni", "-g", "0.62", "-r", "48000", "-F",
                         str(WAV), str(soundfont), str(MIDI),
                     ],
                     timeout=600,
@@ -395,7 +395,7 @@ def main() -> int:
                         [
                             ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
                             "-af", f"volume={applied_gain_db:.3f}dB",
-                            "-ar", "44100", "-sample_fmt", "s16",
+                            "-ar", "48000", "-sample_fmt", "s16",
                             "-c:a", "flac", "-compression_level", "8",
                             "-metadata", "title=御苑闲庭",
                             "-metadata", "artist=GPT Music Lab",
