@@ -11,6 +11,11 @@ on:
       - ".github/workflows/render-music.yml"
   workflow_dispatch:
     inputs:
+      run_listening_review:
+        description: "手动运行 MOSS 听觉观察（默认关闭，避免每次编曲构建都等待模型）"
+        required: true
+        type: boolean
+        default: false
       review_backend:
         description: "听音评审后端（push 触发时固定使用 local）"
         required: true
@@ -58,6 +63,7 @@ jobs:
         continue-on-error: true
 
       - name: Build, render and generate FFT analysis
+        id: build
         if: always()
         run: python scripts/build.py
         continue-on-error: true
@@ -100,7 +106,7 @@ jobs:
           echo "[下载 imperial_garden.flac](https://github.com/${{ github.repository }}/releases/download/latest-audio/imperial_garden.flac)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run MOSS-Music listening review
-        if: always() && steps.publish_flac.outcome == 'success' && hashFiles('build/imperial_garden.flac') != ''
+        if: always() && inputs.run_listening_review == true && steps.publish_flac.outcome == 'success' && hashFiles('build/imperial_garden.flac') != ''
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           MOSS_AUDIO_URL: ${{ steps.publish_flac.outputs.audio_url }}
