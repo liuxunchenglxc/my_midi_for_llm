@@ -62,11 +62,11 @@ PROMPT = """You are a critical listening analyst for a MIDI composition rendered
 INPUT FACTS
 - Audio is a FluidSynth render of the exact MIDI and MMD supplied in the appended context, using FluidR3 GM SoundFont.
 - The model receives a 16 kHz mono downmix. Stereo placement, panning and stereo width cannot be assessed.
-- The context is generated from the matching MIDI, MMD and build report. It contains an explicit section map, a section-by-track note-onset matrix, and editable controller data.
+- The context is generated from the matching MIDI, MMD and build report. It contains an explicit section map, a section-by-track note-onset/overlap matrix, and editable controller data.
 - The permitted pitch classes are D, E, F#, A and B only.
 
 HARD SOURCE-FACT RULES
-1. The source matrix is authoritative. A track with 0 note onsets in a section has no MIDI notes in that section and cannot be the audible foreground there. Never claim that it plays, leads, sings, sustains or is prominent in that section. A positive count means only that notes exist; it does not prove that the rendered sound is individually identifiable.
+1. The source matrix is authoritative. A section has two different counts: note onsets (new attacks) and overlapping notes (MIDI notes whose durations intersect the section). Zero onsets means no new note begins in that section; a note that began earlier may still sustain into it. Only an overlapping-note count of 0 proves that the track has no MIDI note sounding in that section. Never infer silence from zero onsets alone. A positive overlap count proves only that source notes can sound, not that the rendered part is individually identifiable.
 2. Keep musical bars and clock time separate. "Bar 13" is a measure number, not 13 seconds. Use only the computed clock-time ranges printed in the section map. Never convert a bar number into seconds by reading the same number as a timestamp.
 3. Preserve all six section boundaries exactly. Do not merge development and reprise, or move the ending. The last musical section ends at the MMD/MIDI end time. The FLAC may contain a short render tail after the last note; that tail is not a new musical section.
 4. Distinguish MMD intent from hearing. A declared lead role is the composition's intention, not evidence that the instrument is audible. If the intended lead is masked, describe the audible mismatch; do not rewrite the source facts.
@@ -101,7 +101,7 @@ Use two or three sentences. Describe only what is audible.
 Write exactly six separate subsections, in the same order as the section map. For each, include:
 - exact section name, clock-time range and bar range;
 - declared role;
-- tracks with zero note onsets (state that they have no source notes in this section);
+- tracks with zero overlapping notes (state that no source note can sound in this section); separately identify any track with zero new note onsets but sustained notes carried in from an earlier section;
 - audible foreground/background if identifiable, otherwise state the uncertainty;
 - any intended-lead versus perceived-foreground mismatch.
 Do not merge sections.
@@ -237,12 +237,22 @@ def read_midi_track_profiles(
             start_tick = int(round(float(section["start_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
             end_tick = int(round(float(section["end_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
             section_notes = [item for item in notes if start_tick <= item[0] < end_tick]
+            overlapping_notes = [
+                item for item in notes
+                if item[0] < end_tick and item[1] > start_tick
+            ]
+            carry_in_notes = [
+                item for item in overlapping_notes
+                if item[0] < start_tick
+            ]
             velocities_in_section = sorted(item[3] for item in section_notes)
             section_counts.append({
                 "section_id": section.get("id"),
                 "label": section["label"],
                 "time_range": section["time_range"],
                 "note_count": len(section_notes),
+                "note_overlap_count": len(overlapping_notes),
+                "carry_in_count": len(carry_in_notes),
                 "velocity_min": min(velocities_in_section) if velocities_in_section else None,
                 "velocity_median": round(statistics.median(velocities_in_section), 1) if velocities_in_section else None,
                 "velocity_max": max(velocities_in_section) if velocities_in_section else None,
@@ -502,7 +512,7 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         prompt_lines.append("- No reliable MMD section timeline was available for this run.")
 
     if context["tracks"]:
-        prompt_lines.append("SECTION-BY-TRACK NOTE-ONSET MATRIX (all values are exact MIDI counts; 0 means no notes can sound from that track in that section):")
+        prompt_lines.append("SECTION-BY-TRACK NOTE MATRIX (exact MIDI counts shown as onsets/overlapping notes; 0 overlapping notes means silence, while 0 onsets may still include a sustained carry-in):")
         header = "section | " + " | ".join(track["name"] for track in context["tracks"])
         prompt_lines.append("  " + header)
         for section in context["sections"]:
@@ -512,7 +522,10 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
                     (item for item in track["notes_by_section"] if item.get("section_id") == section.get("id")),
                     None,
                 )
-                cells.append(str(profile_item["note_count"] if profile_item else 0))
+                cells.append(
+                    f"{profile_item['note_count']}/{profile_item.get('note_overlap_count', profile_item['note_count'])}"
+                    if profile_item else "0/0"
+                )
             prompt_lines.append(
                 "  " + section["id"] + " " + section["label"] + " (" + section["time_range"] + ") | "
                 + " | ".join(cells)
@@ -520,8 +533,10 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         prompt_lines.append("TRACK PROFILES AND EDITABLE SOURCE DATA:")
         for track in context["tracks"]:
             counts = "; ".join(
-                f"{item['section_id']} {item['label']}: {item['note_count']} notes "
-                f"(velocity {item['velocity_min']}/{item['velocity_median']}/{item['velocity_max']})"
+                f"{item['section_id']} {item['label']}: {item['note_count']} onsets, "
+                f"{item.get('note_overlap_count', item['note_count'])} overlapping notes "
+                f"({item.get('carry_in_count', 0)} carried in); onset velocity "
+                f"{item['velocity_min']}/{item['velocity_median']}/{item['velocity_max']}" 
                 for item in track["notes_by_section"]
             )
             cc7 = (
@@ -550,7 +565,7 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
 
     prompt_lines.extend([
         "- Every bar/time mapping and every zero/nonzero track count above is authoritative.",
-        "- A zero in the section-by-track matrix means no MIDI notes exist for that instrument in that section.",
+        "- Matrix values are shown as note onsets/overlapping notes. Zero onsets means no new attack, not necessarily silence; only zero overlapping notes proves no source note can sound.",
         "- Only velocity_delta and cc11_set are valid edit parameters; any other operation is out of scope.",
         "- The pitch whitelist is absolute: D, E, F#, A, B only. The edit contract does not permit note additions or pitch changes.",
     ])
@@ -746,7 +761,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                     ),
                     None,
                 )
-                count = int(track_section.get("note_count", 0)) if track_section else 0
+                count = int(track_section.get("note_overlap_count", track_section.get("note_count", 0))) if track_section else 0
                 if count == 0:
                     positive_claim = re.search(
                         r"突出|主导|接管|接续|演奏|出现|可辨|听到|听见|旋律|主奏|承担|形成|持续|响起|前景|作为",
@@ -762,7 +777,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                             "section_id": section_id,
                             "section": section.get("label"),
                             "track": track_name,
-                            "source_note_count": 0,
+                            "source_overlap_count": 0,
                             "line": line.strip(),
                         })
 
@@ -822,8 +837,8 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                 ),
                 None,
             )
-            source_note_count = int(track_section.get("note_count", 0)) if track_section else 0
-            if source_note_count != 0:
+            source_overlap_count = int(track_section.get("note_overlap_count", track_section.get("note_count", 0))) if track_section else 0
+            if source_overlap_count != 0:
                 continue
             for line_number, line in block_lines:
                 if not any(_normalise_audit_text(alias) in _normalise_audit_text(line) for alias in aliases):
