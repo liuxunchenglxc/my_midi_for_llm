@@ -54,7 +54,7 @@ build/*.png + FFT JSON                      ▼
 
 **默认使用 GitHub Actions CPU。** 每次 main 分支 push 构建都直接运行 `scripts/music_review.py`，使用 HOT-Step CPP CPU 版、Q4_K_M 语言模型、F16 音频塔和 4 个 CPU 线程。它不依赖 Kaggle Token，也不会因 Kaggle GPU 排队而延迟构建。
 
-评审提示词采用 MIDI 渲染感知模式：每次运行从当前 `build/report.json`、生成的 MIDI 和对应 MMD 源文件生成已验证的逐轨小节范围、分段音符数、音区、力度/控制器范围、GM Program、段落角色说明与五声音阶约束。模型必须区分“源文件中存在”与“混音中可辨识”，对照每段预设的主奏角色与实际前景，并且只提出可通过 MMD/MIDI 修改的建议。生成后还会自动扫描越界音高/和弦、现场录音类建议和轨道进出场调整；规则扫描只负责标记明显违规项，不能代替音乐性审核。完整的本次提示词与上下文保存在 `music_review.prompt.txt` Artifact 中，便于逐轮审计。
+评审提示词采用 MIDI 渲染感知模式：每次运行从当前 `build/report.json`、生成的 MIDI 和对应 MMD 源文件生成明确的段落时间/小节映射、逐段逐轨音符数量矩阵、逐小节 velocity、CC11 事件、轨道首末音符时间、GM Program、段落角色说明与五声音阶约束。提示词特别区分小节编号与秒数，并规定某段某轨音符数为 0 时，该轨不可能在该段发声。模型只能通过结构化 JSON 提出两类候选修改：已有音符的数值 velocity 微调，或修改既有 CC11 表达事件；音色、泛音、效果器、演奏技法、加音符等均不属于可执行范围。生成后由程序校验段落角色/时间范围、轨道活动时间、建议小节、参数类型、力度边界和 CC11 原始值；任一检查失败即拒绝本轮全部建议，不会自动修改 MMD。完整提示词与源事实保存在 `music_review.prompt.txt` Artifact 中。
 
 在 GitHub 仓库 **Actions → Render music → Run workflow** 手动运行时，可以通过 `review_backend` 选择：
 
@@ -95,7 +95,7 @@ Kaggle 的资源分配与排队时间由平台调度，无法保证提交后立�
 ### 评审产物与边界
 
 - 评审报告固定为 `build/music_review.md`、`build/music_review.json`，同时合并回 `build/report.json` 并写入 Actions Summary。
-- CPU 路径会额外保留模型原始输出 `build/music_review.raw.txt` 和本轮完整提示词 `build/music_review.prompt.txt`；Kaggle 路径会取回相同提示词，并附带推理日志和 Runner 状态文件。`music_review.json` 记录 `prompt_version`、提示词 SHA-256、逐轨源事实和 `recommendation_audit` 规则扫描结果。
+- CPU 路径会额外保留模型原始输出 `build/music_review.raw.txt` 和本轮完整提示词 `build/music_review.prompt.txt`；Kaggle 路径会取回相同提示词，并附带推理日志和 Runner 状态文件。`music_review.json` 记录 `prompt_version`、提示词 SHA-256、逐轨源事实，以及逐段零事件冲突、时间线、轨道进入时间和结构化修改契约的审计结果。
 - Kaggle 路径没有配置 `KAGGLE_API_TOKEN` 时，MOSS 步骤标记为 `skipped`；默认 CPU 路径不需要该 Secret。
 - Kaggle Kernel 设为私有；模型文件保留在你的 Kaggle Kernel output 中。GitHub Actions 只取回评审报告和诊断日志，不会把约 15 GB 的模型文件上传到 GitHub Artifacts。
 - 解释边界：模型提供听感描述和定性意见，不是客观音频质量评分器。精确调性、速度等事实仍以 MIDI 和本地分析为准；Q4_K_M 与 Q8_0 的音质差异尚无本项目独立对照结果。评审不会自动改写 MMD。
