@@ -300,10 +300,10 @@ def main() -> int:
                         if loudness.returncode != 0:
                             raise RuntimeError(f"EBU R128 analysis failed: {loudness.stderr[-1200:]}")
                         integrated_match = re.findall(
-                            r"\\bI:\\s*(-?\\d+(?:\\.\\d+)?)\\s+LUFS", loudness.stderr
+                            r"\bI:\s*(-?\d+(?:\.\d+)?)\s+LUFS", loudness.stderr
                         )
                         peak_match = re.findall(
-                            r"Peak:\\s*(-?\\d+(?:\\.\\d+)?)\\s+dBFS", loudness.stderr
+                            r"Peak:\s*(-?\d+(?:\.\d+)?)\s+dBFS", loudness.stderr
                         )
                         if not integrated_match or not peak_match:
                             raise ValueError("Could not read integrated loudness / true peak from FFmpeg EBU R128 report")
