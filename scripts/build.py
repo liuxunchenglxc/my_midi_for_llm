@@ -23,6 +23,14 @@ WAV = BUILD / "imperial_garden.wav"
 FLAC = BUILD / "imperial_garden.flac"
 REPORT = BUILD / "report.json"
 LOG = BUILD / "build.log"
+FFT_REPORT = BUILD / "imperial_garden_fft_report.json"
+FFT_PLOTS = [
+    BUILD / "imperial_garden_fft_2048_hann.png",
+    BUILD / "imperial_garden_fft_4096_hann.png",
+    BUILD / "imperial_garden_fft_16384_hann.png",
+    BUILD / "imperial_garden_chromagram.png",
+    BUILD / "imperial_garden_dynamics.png",
+]
 D_PENTATONIC_PITCH_CLASSES = {2, 4, 6, 9, 11}  # D, E, F#, A, B
 NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -220,6 +228,18 @@ def write_summary(report: dict[str, Any]) -> None:
                 f"- 文件大小：{audio_info.get('size_bytes', 'unknown')} bytes",
             ]
         )
+    spectral = report.get("spectral_analysis")
+    if spectral:
+        lines.extend(
+            [
+                "",
+                "### FFT 频谱图",
+                "",
+                "- " + ", ".join(item["file"] for item in spectral.get("spectrograms", [])),
+                "- " + ", ".join(spectral.get("plots", [])),
+                "- " + FFT_REPORT.name,
+            ]
+        )
     lines.extend(["", "### 阶段记录", ""])
     for step in report["steps"]:
         lines.append(f"- **{step['status']}** — {step['name']}")
@@ -245,7 +265,7 @@ def main() -> int:
     compile_ok = False
     try:
         # Never let an output from an earlier run masquerade as this run's result.
-        for generated in (MIDI, WAV, FLAC):
+        for generated in (MIDI, WAV, FLAC, FFT_REPORT, *FFT_PLOTS):
             generated.unlink(missing_ok=True)
 
         if not SOURCE.is_file():
@@ -423,6 +443,30 @@ def main() -> int:
                             f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak; constant gain preserves dynamic range",
                         )
                         report["flac_sha256"] = sha256(FLAC)
+
+                        analysis_ok = recorder.step(
+                            "FFT spectrogram generation",
+                            [
+                                sys.executable,
+                                str(ROOT / "scripts" / "analyze_audio.py"),
+                                str(FLAC),
+                                "--output-dir",
+                                str(BUILD),
+                            ],
+                            timeout=600,
+                        )
+                        if not analysis_ok or not FFT_REPORT.is_file():
+                            raise RuntimeError("FFT spectrogram generation failed or its JSON report is missing")
+                        spectral_report = json.loads(FFT_REPORT.read_text(encoding="utf-8"))
+                        missing_plots = [path.name for path in FFT_PLOTS if not path.is_file()]
+                        if missing_plots:
+                            raise RuntimeError(f"FFT analysis did not create all expected PNG files: {missing_plots}")
+                        report["spectral_analysis"] = spectral_report
+                        recorder.note(
+                            "FFT image verification",
+                            "success",
+                            f"{len(FFT_PLOTS)} PNG images and {FFT_REPORT.name} verified",
+                        )
                     else:
                         recorder.note("FLAC verification", "failed", "FLAC file missing or unexpectedly small")
         else:
