@@ -38,9 +38,9 @@ MOSS-Music 的唯一职责是**描述它实际从音频中听到了什么**。
 - GPT 负责读取 MOSS 的听觉观察，再与 MMD、MIDI 事件、FFT/STFT、色度图和动态曲线交叉核对。是否采纳某条观察、是否修改编曲以及如何修改，均由 GPT 决定。
 - MMD 是修改入口。任何实质性修改都必须改 MMD，再重新编译、渲染和分析。
 
-默认的 main 分支构建**不运行 MOSS**，只编译音乐、渲染音频并生成分析图，避免每次修改都等待长时间推理。需要听觉观察时，进入 **Actions → Render music → Run workflow**，将 `run_listening_review` 设为 true。
+每次成功生成 FLAC 的 GitHub Actions 构建**都会自动运行 MOSS 听觉观察**，包括 main 分支 push 和手动触发。MOSS 听音是编曲反馈循环的固定环节，不提供默认关闭开关。构建完成后，听觉观察报告与 MIDI、频谱图、色度图和动态曲线一起上传为 Actions Artifacts。
 
-MOSS 使用 HOT-Step CPP v1.6.0。GitHub Actions CPU 路径使用 Q4_K_M 语言模型和 F16 音频塔；实际耗时取决于音频长度和 Runner 性能。也可以在手动运行时选择 Kaggle 后端，需要配置 `KAGGLE_API_TOKEN`。Kaggle 只是可选推理后端，不参与编曲决策。
+MOSS 使用 HOT-Step CPP v1.6.0。默认 GitHub Actions CPU 路径使用 Q4_K_M 语言模型和 F16 音频塔；实际耗时取决于音频长度和 Runner 性能。手动运行工作流时仍可选择 Kaggle 后端，需要配置 `KAGGLE_API_TOKEN`。Kaggle 只是可选推理后端，不参与编曲决策。
 
 ## 构建产物
 
@@ -74,7 +74,7 @@ GitHub Actions 将 MIDI、报告和日志作为一个 Artifact 上传；频谱�
 
 - main 分支上的 MMD、构建脚本、依赖或工作流变更会触发完整构建。
 - Pull Request 不运行完整音频构建；只执行轻量检查。
-- 手动运行工作流时，可以选择是否运行 MOSS 听觉观察，以及选择 CPU 或 Kaggle 后端。
+- 每次成功渲染 FLAC 后自动运行 MOSS 听觉观察；手动运行工作流时只能选择 CPU 或 Kaggle 后端，不能关闭听音环节。
 - 构建验收失败时不会发布 FLAC Release；诊断 Artifact 仍会尝试上传。
 - MOSS 推理失败不会影响已经完成的构建产物和 Release。
 
