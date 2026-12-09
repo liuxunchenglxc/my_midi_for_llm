@@ -141,5 +141,6 @@ python scripts/build.py
 
 - 仅在 `main` 分支发生音乐源文件、构建脚本、依赖或工作流变更时自动构建。
 - PR 创建和更新不会触发构建；合并后只触发一次 main push 构建。
+- PR 中的 Python 改动仅触发轻量语法检查和 MIDI 评审上下文单元测试，不会启动音乐渲染或长时间听音任务。
 - push 事件的听音评审默认使用 GitHub Actions CPU；手动运行 `Render music` 时可选择 CPU（默认）或 Kaggle。
 - 构建失败会被捕获并写入报告；作业采用容错配置，避免错误通知邮件。
