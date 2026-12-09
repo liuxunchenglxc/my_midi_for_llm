@@ -150,7 +150,7 @@ def main() -> None:
     print(json.dumps(manifest, ensure_ascii=False, indent=2), flush=True)
     print(f"[complete] persistent runtime payload: {total_bytes / (1024**3):.2f} GiB", flush=True)
     if total_bytes > 18_000_000_000:
-        raise RuntimeError("runtime output exceeds the conservative 19 GiB safety limit")
+        raise RuntimeError("runtime output exceeds the conservative 18 GB safety limit")
 
 
 if __name__ == "__main__":

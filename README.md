@@ -63,7 +63,7 @@ MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub
 
 ### 每次构建
 
-音乐构建完成后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再提交 Kaggle 私有 GPU Kernel `moss-music-review`。它使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载之前持久化的运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json` 和运行日志取回 GitHub Actions Artifact。
+音乐构建完成后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再提交 Kaggle 私有 GPU Kernel `moss-music-review`。它使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载之前持久化的运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
 
 ### 显存与量化策略
 
@@ -85,7 +85,7 @@ MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub
 合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。
 
 - **原始 FLAC：** [直接下载 imperial_garden.flac](https://github.com/liuxunchenglxc/my_midi_for_llm/releases/download/latest-audio/imperial_garden.flac)。该 Release 使用固定入口 `latest-audio`，每次 main 构建后覆盖为最新的原始 FLAC，不套 ZIP。
-- **MIDI 与听音诊断：** 在仓库的 **Actions → Render music → 对应运行记录 → Artifacts** 下载 `imperial-garden-midi-review-<run>.zip`，内含 `imperial_garden.mid`、`report.json`、`build.log`、`music_review.md`、`music_review.json`。
+- **MIDI 与听音诊断：** 在仓库的 **Actions → Render music → 对应运行记录 → Artifacts** 下载 `imperial-garden-midi-review-<run>.zip`，内含 `imperial_garden.mid`、`report.json`、`build.log`、`music_review.md`、`music_review.json`、`kaggle_moss_inference.log`、`kaggle_runner_status.json`。
 - **FFT 分析：** 同一位置下载 `imperial-garden-fft-spectrograms-<run>.zip`，内含三张 FFT/STFT 频谱图、色度图、动态曲线和 `imperial_garden_fft_report.json`。
 
 GitHub Actions Artifact 本身固定使用 ZIP 容器，因此只把 MIDI/诊断文件和 FFT 图片作为 Artifact；FLAC 则通过 Release asset 单独提供真实的 `.flac` 文件。

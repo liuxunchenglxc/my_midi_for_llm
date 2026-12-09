@@ -151,7 +151,10 @@ def prepare():
     with tempfile.TemporaryDirectory(prefix="kaggle-moss-prepare-") as temp:
         folder = Path(temp)
         metadata, owner = init_metadata(folder)
-        shutil.copy2(ROOT / "scripts" / "kaggle_moss_prepare.py", folder / "prepare.py")
+        prepare_source_path = ROOT / "scripts" / "kaggle_moss_prepare.py"
+        prepare_source = prepare_source_path.read_text(encoding="utf-8")
+        compile(prepare_source, str(prepare_source_path), "exec")
+        shutil.copy2(prepare_source_path, folder / "prepare.py")
         kernel_id = write_metadata(
             folder, metadata, owner=owner, slug=RUNTIME_KERNEL,
             title="MOSS Music Runtime", code_file="prepare.py", gpu=False,
@@ -405,11 +408,16 @@ def review():
                 "Prepare Kaggle MOSS Runtime once before the next music review."
             )
 
-        music_source = (ROOT / "scripts" / "music_review.py").read_text(encoding="utf-8")
+        music_source_path = ROOT / "scripts" / "music_review.py"
+        music_source = music_source_path.read_text(encoding="utf-8")
+        compile(music_source, str(music_source_path), "exec")
         embedded = GPU_KERNEL_TEMPLATE.replace("__AUDIO_URL__", json.dumps(AUDIO_URL))
         embedded = embedded.replace(
             "__EMBEDDED_MUSIC_REVIEW__", json.dumps(music_source, ensure_ascii=False)
         )
+        # Validate the fully rendered single-file Kaggle script on the CPU runner
+        # before uploading it or reserving any Kaggle GPU time.
+        compile(embedded, "kaggle_moss_inference.py", "exec")
         (kernel_folder / "inference.py").write_text(embedded, encoding="utf-8")
         kernel_id = write_metadata(
             kernel_folder, metadata, owner=owner, slug=REVIEW_KERNEL,
