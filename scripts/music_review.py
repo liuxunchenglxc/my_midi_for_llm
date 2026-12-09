@@ -788,6 +788,115 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                                 "line": line.strip(),
                             })
 
+    # Build section blocks so a heading and its descriptive paragraphs are audited together.
+    # The JSON edit payload is excluded; its section_id is already validated separately.
+    analysis_body = body.split("BEGIN_RECOMMENDATIONS_JSON", 1)[0]
+    section_blocks: dict[str, list[tuple[int, str]]] = {str(section.get("id")): [] for section in sections}
+    current_section_id: str | None = None
+    for line_number, line in enumerate(analysis_body.splitlines(), start=1):
+        normal_line = _normalise_audit_text(line)
+        line_sections = [
+            section for section in sections
+            if any(_normalise_audit_text(alias) in normal_line for alias in _section_aliases(section))
+        ]
+        if len(line_sections) == 1:
+            current_section_id = str(line_sections[0].get("id"))
+        if current_section_id is not None:
+            section_blocks.setdefault(current_section_id, []).append((line_number, line))
+
+    for section in sections:
+        section_id = str(section.get("id"))
+        block_lines = section_blocks.get(section_id, [])
+        if not block_lines:
+            continue
+
+        # A section heading and the instrument claim often occupy separate lines.
+        # Evaluate every instrument claim in the current section's complete block.
+        for track in tracks:
+            track_name = str(track.get("name"))
+            aliases = TRACK_ALIASES.get(track_name, (track_name,))
+            track_section = next(
+                (
+                    item for item in track.get("notes_by_section", [])
+                    if str(item.get("section_id")) == section_id
+                ),
+                None,
+            )
+            source_note_count = int(track_section.get("note_count", 0)) if track_section else 0
+            if source_note_count != 0:
+                continue
+            for line_number, line in block_lines:
+                if not any(_normalise_audit_text(alias) in _normalise_audit_text(line) for alias in aliases):
+                    continue
+                positive_claim = re.search(
+                    r"突出|主导|接管|接续|演奏|出现|可辨|听到|听见|旋律|主奏|承担|形成|持续|响起|前景|作为",
+                    line,
+                )
+                negative_claim = re.search(
+                    r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符|未进入",
+                    line,
+                )
+                if positive_claim and not negative_claim:
+                    if not any(
+                        item.get("section_id") == section_id
+                        and item.get("track") == track_name
+                        and item.get("line") == line.strip()
+                        for item in section_conflicts
+                    ):
+                        section_conflicts.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "track": track_name,
+                            "source_note_count": 0,
+                            "line": line.strip(),
+                            "audit_scope": "section_block",
+                        })
+
+        # The range may be printed on a separate line underneath the heading.
+        for line_number, line in block_lines:
+            time_ranges = re.findall(
+                r"(?<!\d)(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})(?!\d)",
+                line,
+            )
+            for start_text, end_text in time_ranges:
+                claimed_start = _clock_time_to_seconds(start_text)
+                claimed_end = _clock_time_to_seconds(end_text)
+                expected_start = float(section.get("start_seconds", claimed_start))
+                expected_end = float(section.get("end_seconds", claimed_end))
+                if abs(claimed_start - expected_start) > 1.1 or abs(claimed_end - expected_end) > 1.1:
+                    if not any(
+                        item.get("section_id") == section_id and item.get("claimed") == start_text + "–" + end_text
+                        for item in time_range_mismatches
+                    ):
+                        time_range_mismatches.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "claimed": start_text + "–" + end_text,
+                            "expected": section.get("time_range"),
+                            "audit_scope": "section_block",
+                        })
+            bar_ranges = re.findall(r"(?<!\d)(\d+)\s*[–—-]\s*(\d+)\s*小节", line)
+            for start_text, end_text in bar_ranges:
+                claimed_start = int(start_text)
+                claimed_end = int(end_text)
+                expected_start = int(section.get("bar", claimed_start))
+                expected_end = int(section.get("end_bar", section.get("end_bar_exclusive", claimed_end + 1) - 1))
+                if claimed_start < expected_start or claimed_end > expected_end:
+                    if not any(
+                        item.get("section_id") == section_id and item.get("claimed") == [claimed_start, claimed_end]
+                        for item in bar_range_mismatches
+                    ):
+                        bar_range_mismatches.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "claimed": [claimed_start, claimed_end],
+                            "allowed": [expected_start, expected_end],
+                            "audit_scope": "section_block",
+                        })
+
     normal_body = _normalise_audit_text(body)
     for section in sections:
         if not any(_normalise_audit_text(alias) in normal_body for alias in _section_aliases(section)):

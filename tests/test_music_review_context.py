@@ -220,6 +220,54 @@ END_RECOMMENDATIONS_JSON"""
         self.assertTrue(any("current_value" in item or "CC11" in item
                             for item in audit["structured_recommendation_errors"]))
 
+
+    def test_section_block_associates_heading_with_following_track_claim(self) -> None:
+        context = self.make_context()
+        body = """### 主题 A｜沿水而行
+时间：00:13–00:38
+源角色：大提琴介绍五声音型。
+听感：小提琴接管主旋律，旋律突出。
+### 主题 B｜回廊与风
+时间：00:38–01:03
+### 发展｜曲径转折
+时间：01:03–01:28
+### 再现｜庭深花明
+时间：01:28–02:06
+### 尾声｜水静云闲
+时间：02:06–02:32
+BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[]}
+END_RECOMMENDATIONS_JSON"""
+        audit = music_review.audit_model_recommendations(body, context)
+        self.assertTrue(any(
+            item["section_id"] == "S2" and item["track"] == "violin"
+            and item.get("audit_scope") == "section_block"
+            for item in audit["source_section_track_conflicts"]
+        ))
+        self.assertEqual(audit["status"], "rejected")
+
+    def test_section_block_allows_explicit_zero_activity_statement(self) -> None:
+        context = self.make_context()
+        body = """### 主题 A｜沿水而行
+时间：00:13–00:38
+小提琴本段没有音符，不在本段演奏。
+### 主题 B｜回廊与风
+时间：00:38–01:03
+### 发展｜曲径转折
+时间：01:03–01:28
+### 再现｜庭深花明
+时间：01:28–02:06
+### 尾声｜水静云闲
+时间：02:06–02:32
+BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[]}
+END_RECOMMENDATIONS_JSON"""
+        audit = music_review.audit_model_recommendations(body, context)
+        self.assertFalse(any(
+            item["section_id"] == "S2" and item["track"] == "violin"
+            for item in audit["source_section_track_conflicts"]
+        ))
+
     def test_missing_structured_block_fails_closed_and_f16_is_not_a_pitch(self) -> None:
         audit = music_review.audit_model_recommendations("F16 audio tower; 建议提高钢琴力度。", self.make_context())
         self.assertEqual(audit["status"], "rejected")
