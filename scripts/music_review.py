@@ -535,7 +535,7 @@ def persist(review: dict[str, Any], body: str = "") -> None:
 
     runtime = review.get("runtime", {})
     lines = [
-        "# MOSS-Music 听音评审",
+        "# MOSS-Music 听觉观察",
         "",
         "- 状态：**" + str(review.get("status", "unknown")) + "**",
         "- 模型：MOSS-Music-8B-Instruct，"
@@ -550,43 +550,19 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     duration = review.get("audio", {}).get("duration_seconds")
     if duration is not None:
         lines.append("- 音频时长：" + format(duration, ".2f") + " 秒")
-    lines.extend(["", "## 模型听音结果", ""])
+    lines.extend(["", "## 听觉观察", ""])
     if body.strip():
         lines.append(body.strip())
     elif review.get("error"):
-        lines.append("听音评审未完成：" + str(review["error"]))
+        lines.append("听音任务未完成：" + str(review["error"]))
     else:
-        lines.append("本次运行没有生成听音文本。")
-    audit = review.get("recommendation_audit", {})
-    warnings = audit.get("warnings", [])
-    lines.extend(["", "## 建议约束扫描", ""])
-    if audit.get("status") == "passed":
-        lines.append("**结构化候选修改已通过源文件范围审计。** 通过审计不等于音乐性必然改善，仍需进行 A/B 渲染比较。")
-        lines.extend("- " + json.dumps(item, ensure_ascii=False) for item in audit.get("approved_recommendations", []))
-    elif audit.get("status") == "no_recommendations":
-        lines.append("模型没有提出达到结构化契约的修改建议；本轮保留编曲，不为制造改动而改动。")
-    else:
-        lines.append("**本轮听音结果未通过源事实/修改契约审计；所有候选修改均不可直接应用。**")
-        lines.extend("- " + item for item in warnings)
-        for key, title in (
-            ("source_section_track_conflicts", "段落/轨道冲突"),
-            ("section_time_range_mismatches", "段落时间范围冲突"),
-            ("section_bar_range_mismatches", "段落小节范围冲突"),
-            ("track_entry_time_conflicts", "轨道进入时间冲突"),
-            ("missing_sections", "未覆盖段落"),
-            ("freeform_edit_claims", "自由文本建议"),
-            ("structured_recommendation_errors", "结构化建议问题"),
-        ):
-            items = audit.get(key, [])
-            if items:
-                lines.append("")
-                lines.append("**" + title + "：**")
-                lines.extend("- " + json.dumps(item, ensure_ascii=False) for item in items)
+        lines.append("本次运行没有生成听觉观察。")
     lines.extend([
         "",
-        "## 结果解释",
+        "## 职责边界",
         "",
-        "这是基于渲染后 FLAC 的模型听觉描述，不是客观音频质量测量。模型意见应与 MIDI 结构检查、响度测量和人工聆听结合判断。Q4_K_M 量化权重相对 Q8_0 的质量差异尚无独立对照结果。",
+        "MOSS 只描述这段音频中实际可听到的内容，不读取 MMD/MIDI，不核对创作意图，不提出修改指令，也不决定作品是否合格。",
+        "GPT 将听觉观察与 MMD、MIDI 事件、FFT/STFT、色度图和动态曲线交叉核对，并负责最终判断及 MMD 修改。",
         "",
     ])
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
@@ -603,7 +579,7 @@ def persist(review: dict[str, Any], body: str = "") -> None:
             log("could not merge into build/report.json: " + str(exc))
 
     summary = [
-        "## MOSS-Music 听音评审",
+        "## MOSS-Music 听觉观察",
         "",
         "- 状态：**" + str(review.get("status", "unknown")) + "**",
         "- 模型：MOSS-Music-8B-Instruct（"
@@ -615,9 +591,13 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     ]
     if duration is not None:
         summary.append("- 音频时长：" + format(duration, ".2f") + " 秒")
-    summary.extend(["", body.strip() if body.strip() else str(review.get("error", "无听音文本。")), ""])
-    if warnings:
-        summary.extend(["", "### 建议约束扫描", *("- " + item for item in warnings), ""])
+    summary.extend([
+        "",
+        body.strip() if body.strip() else str(review.get("error", "无听觉观察文本。")),
+        "",
+        "MOSS 提供听觉观测；编曲判断和 MMD 修改由 GPT 负责。",
+        "",
+    ])
     append_summary("\n".join(summary))
 
 
