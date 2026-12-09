@@ -7,6 +7,8 @@ import json
 import os
 import shutil
 import subprocess
+import tarfile
+import time
 from pathlib import Path
 
 OUTPUT = Path(os.environ.get("MOSS_PREPARE_DIR", "/kaggle/working/moss_runtime"))
@@ -97,11 +99,8 @@ def main() -> None:
         shutil.rmtree(extracted)
     extracted.mkdir(parents=True)
     print("[extract] HOT-Step CUDA runtime", flush=True)
-    subprocess.run(
-        ["tar", "-xzf", str(archive), "-C", str(extracted)],
-        check=True,
-        timeout=600,
-    )
+    with tarfile.open(archive, "r:gz") as package:
+        package.extractall(extracted, filter="data")
 
     candidates = [
         item for item in extracted.rglob("ace-caption")
