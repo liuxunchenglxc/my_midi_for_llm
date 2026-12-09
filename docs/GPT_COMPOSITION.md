@@ -1,6 +1,6 @@
 # GPT 音乐创作约定
 
-本仓库将 MIDI Markdown（MMD）作为唯一的音乐源文件。GPT 直接编辑 `.mmd`，Python 工具链负责验证、编译、渲染和检查。MIDI 与 FLAC 都是可再生成的构建产物。编译由 `scripts/mmd_compiler.py` 完成：它调用上游解析器和事件展开器，并将每个 AST Track 转成独立的 MIDI Track。上游 0.1.0 CLI 的编译/统计路径存在 Track dataclass 与字典接口不匹配的问题，所以这里只使用 `mmdc validate` 做语法校验。
+本仓库将 MIDI Markdown（MMD）作为唯一的音乐源文件。GPT 直接编辑 `.mmd`，Python 工具链负责验证、编译、渲染和检查。MIDI、FLAC、FFT/STFT 频谱图与其他分析图片都是可再生成的构建产物。编译由 `scripts/mmd_compiler.py` 完成：它调用上游解析器和事件展开器，并将每个 AST Track 转成独立的 MIDI Track。上游 0.1.0 CLI 的编译/统计路径存在 Track dataclass 与字典接口不匹配的问题，所以这里只使用 `mmdc validate` 做语法校验。
 
 ## 编辑原则
 
@@ -103,6 +103,7 @@ MMD 规范覆盖音符、Program Change、Control Change、Pitch Bend、Aftertou
 - MIDI 是否能正常解析，是否包含预期轨道、音符和时长。
 - 所有有音高声部（cello、violin、piano、string ensemble、synth pad、electric piano）是否严格满足 D 宫五声音阶；构建脚本逐轨验证全部音符，任何越界音都会阻止构建验收通过。
 - FLAC 是否生成，编码、采样率、声道数和时长是否合理；先测量 EBU R128，再用恒定增益对齐 -18 LUFS，并约束真峰值不高于 -1 dBTP。恒定增益保留原始动态，不用响度压缩器改写段落强弱。
+- 是否生成三种分辨率的 Hann 窗 STFT 图（2048/512、4096/1024、16384/4096），以及色度图、动态曲线和 JSON 参数报告；PNG 文件名必须包含 `.png` 扩展名，并作为独立构建 Artifact 上传。
 - 是否有明显的断音、重叠、爆音、过密织体或不自然的音域跳跃。
 - 是否能听出段落、主题和收束，而不只是事件数量充足。
 
