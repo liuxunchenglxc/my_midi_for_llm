@@ -46,6 +46,7 @@ MIN_MODEL_BYTES = {
     "moss-lm-q4_k_m.gguf": 5_000_000_000,
     "moss-aud-f16.gguf": 1_500_000_000,
 }
+CPU_THREADS = 4
 
 PROMPT = """请仅根据你实际听到的音频，写一份具体、审慎的中文音乐听觉评审。不要把文件名、作品说明或创作者意图当作听觉证据，也不要为了完整而编造听到的内容。
 
@@ -247,6 +248,7 @@ def main() -> int:
             "version": HOT_STEP_VERSION,
             "backend": "CPU",
             "binary": "ace-caption",
+            "cpu_threads_requested": CPU_THREADS,
             "archive_sha256_expected": HOT_STEP_SHA256,
         },
         "audio": {"path": "build/imperial_garden.flac"},
@@ -380,13 +382,26 @@ def main() -> int:
             env = os.environ.copy()
             engine_dir = str(executable.parent)
             env["LD_LIBRARY_PATH"] = engine_dir + os.pathsep + env.get("LD_LIBRARY_PATH", "")
-            env.setdefault("OMP_NUM_THREADS", str(os.cpu_count() or 4))
+            # HOT-Step reads GGML_N_THREADS directly; OMP_NUM_THREADS alone is ignored.
+            env["GGML_N_THREADS"] = str(CPU_THREADS)
+            env["OMP_NUM_THREADS"] = str(CPU_THREADS)
+            log("requesting GGML_N_THREADS=" + str(CPU_THREADS))
 
             log(
                 "starting MOSS-Music on " + format(duration, ".1f") + "s FLAC"
                 if duration is not None else "starting MOSS-Music"
             )
             return_code, output = run_command(command, timeout=55 * 60, env=env)
+            backend_line = next((line for line in output if "MOSS backend:" in line), "")
+            expected_threads = "CPU threads: " + str(CPU_THREADS)
+            if not backend_line:
+                raise RuntimeError("ace-caption did not report MOSS backend initialization")
+            if expected_threads not in backend_line:
+                raise RuntimeError(
+                    "MOSS backend thread count mismatch; expected "
+                    + expected_threads + ", actual backend line: " + backend_line
+                )
+            review["runtime"]["cpu_threads_actual"] = CPU_THREADS
             if return_code != 0:
                 raise RuntimeError(
                     "ace-caption exited with code " + str(return_code) + ":\n"
