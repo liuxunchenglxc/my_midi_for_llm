@@ -81,18 +81,21 @@ jobs:
           fi
           git tag --force "$tag" "$GITHUB_SHA"
           git push origin "refs/tags/$tag" --force
-          # Keep a stable per-commit asset for any queued remote inference.
-          immutable_tag="audio-$GITHUB_SHA"
-          if gh release view "$immutable_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$immutable_tag" build/imperial_garden.flac --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$immutable_tag" build/imperial_garden.flac \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "御苑闲庭 · $GITHUB_SHA" \
-              --notes "Immutable per-commit FLAC used by the matching MIDI-aware listening review."
+          # Only Kaggle needs a stable URL because its kernel may start after a long queue.
+          review_backend="${{ inputs.review_backend || 'local' }}"
+          if [[ "$review_backend" == "kaggle" ]]; then
+            immutable_tag="audio-$GITHUB_SHA"
+            if gh release view "$immutable_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$immutable_tag" build/imperial_garden.flac --clobber --repo "$GITHUB_REPOSITORY"
+            else
+              gh release create "$immutable_tag" build/imperial_garden.flac \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "御苑闲庭 · $GITHUB_SHA" \
+                --notes "Immutable per-commit FLAC used by the matching MIDI-aware listening review."
+            fi
+            echo "audio_url=https://github.com/$GITHUB_REPOSITORY/releases/download/$immutable_tag/imperial_garden.flac" >> "$GITHUB_OUTPUT"
           fi
-          echo "audio_url=https://github.com/$GITHUB_REPOSITORY/releases/download/$immutable_tag/imperial_garden.flac" >> "$GITHUB_OUTPUT"
           echo "## FLAC 原始文件" >> "$GITHUB_STEP_SUMMARY"
           echo "[下载 imperial_garden.flac](https://github.com/${{ github.repository }}/releases/download/latest-audio/imperial_garden.flac)" >> "$GITHUB_STEP_SUMMARY"
 
