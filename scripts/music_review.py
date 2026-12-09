@@ -643,6 +643,22 @@ def _recommendation_payload(body: str) -> tuple[dict[str, Any] | None, str | Non
     return payload, None
 
 
+def _is_source_intent_only_statement(line: str) -> bool:
+    """Do not treat an MMD-declared role as a claim about what the audio contains."""
+    source_intent = re.search(
+        r"(?:MMD|源文件|源安排|创作意图|declared role).{0,48}"
+        r"(?:标注|声明|指定|设计|设定|意图|角色|内声部|主奏|作为|declared|intended)",
+        line,
+        flags=re.IGNORECASE,
+    )
+    audible_claim = re.search(
+        r"实际听|听到|听见|可听|可辨|音频中|混音中|听感|audible|heard in the audio",
+        line,
+        flags=re.IGNORECASE,
+    )
+    return bool(source_intent and not audible_claim)
+
+
 def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str, Any]:
     """Fail closed unless source claims and machine-readable edit candidates pass deterministic checks."""
     allowed = {"D", "E", "F#", "A", "B"}
@@ -753,6 +769,8 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
         for track in mentioned_tracks:
             track_name = str(track.get("name"))
             for section in mentioned_sections:
+                if _is_source_intent_only_statement(line):
+                    continue
                 section_id = str(section.get("id"))
                 track_section = next(
                     (
@@ -892,6 +910,8 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                 continue
             for line_number, line in block_lines:
                 if not any(_normalise_audit_text(alias) in _normalise_audit_text(line) for alias in aliases):
+                    continue
+                if _is_source_intent_only_statement(line):
                     continue
                 positive_claim = re.search(
                     r"突出|主导|接管|接续|演奏|出现|可辨|听到|听见|旋律|主奏|承担|形成|持续|响起|前景|作为",

@@ -285,6 +285,27 @@ END_RECOMMENDATIONS_JSON"""
             for item in audit["source_section_track_conflicts"]
         ))
 
+    def test_declared_mmd_role_is_not_mistaken_for_an_audible_claim(self) -> None:
+        context = self.make_context()
+        body = """### 主题 B｜回廊与风
+时间：00:38–01:03
+源文件角色：MMD 标注大提琴作为安静内声部，这是写作意图。
+实际听感：本段没有大提琴声音，无法可靠识别该声部。
+### 发展｜曲径转折
+时间：01:03–01:28
+### 再现｜庭深花明
+时间：01:28–02:06
+### 尾声｜水静云闲
+时间：02:06–02:32
+BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[]}
+END_RECOMMENDATIONS_JSON"""
+        audit = music_review.audit_model_recommendations(body, context)
+        self.assertFalse(any(
+            item["section_id"] == "S3" and item["track"] == "cello"
+            for item in audit["source_section_track_conflicts"]
+        ))
+
     def test_section_block_allows_explicit_zero_activity_statement(self) -> None:
         context = self.make_context()
         body = """### 主题 A｜沿水而行
