@@ -53,7 +53,9 @@ def _message_from_event(event: dict[str, Any], default_channel: int) -> Message 
         return Message("control_change", channel=channel, control=int(data1), value=int(data2), time=when)
     if event_type in {"pb", "pitch_bend"}:
         value = int(data1)
-        if value > 8191:
+        # MMD stores the unsigned 0..16383 MIDI pitch-bend value; Mido uses
+        # the signed -8192..8191 representation.
+        if 0 <= value <= 16383:
             value -= 8192
         return Message("pitchwheel", channel=channel, pitch=value, time=when)
     if event_type in {"cp", "channel_pressure"}:
@@ -77,14 +79,23 @@ def _collect_text_meta(track_ast: Any, expander: CommandExpander) -> list[tuple[
         for command in node.get("commands", []):
             if not isinstance(command, MIDICommand):
                 continue
-            if command.type not in {"marker", "text", "lyric", "cue_point"}:
+            if command.type == "key_signature":
+                key_sig = command.params.get("key_sig")
+                children = getattr(key_sig, "children", [])
+                key_name = str(children[0]) if children else str(key_sig or "C")
+                is_minor = any(str(child).lower() in {"m", "min", "minor"} for child in children[1:])
+                collected.append(
+                    (tick, MetaMessage("key_signature", key=key_name, mode="minor" if is_minor else "major", time=0))
+                )
+                continue
+            if command.type not in {"marker", "text", "lyric", "cue_point", "cuepoint"}:
                 continue
             text = str(command.params.get("text", ""))
             if command.type == "marker":
                 meta_type = "marker"
             elif command.type == "lyric":
                 meta_type = "lyrics"
-            elif command.type == "cue_point":
+            elif command.type in {"cue_point", "cuepoint"}:
                 meta_type = "cue_marker"
             else:
                 meta_type = "text"
