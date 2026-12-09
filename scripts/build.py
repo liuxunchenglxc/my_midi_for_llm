@@ -488,6 +488,7 @@ def main() -> int:
         "FluidSynth rendering",
         "FLAC encoding",
         "Loudness verification",
+        "FFT spectrogram generation",
     }
     successful = {step["name"] for step in recorder.steps if step["status"] == "success"}
     has_failures = any(step["status"] == "failed" for step in recorder.steps)
