@@ -138,7 +138,7 @@ END_RECOMMENDATIONS_JSON"""
         self.assertEqual(audit["out_of_scale_tokens"], [])
         self.assertEqual(audit["warnings"], [])
 
-class ReviewAuditV4Tests(unittest.TestCase):
+class ReviewAuditV5Tests(unittest.TestCase):
     def make_context(self) -> dict:
         sections = [
             {"id": "S2", "label": "主题 A｜沿水而行", "bar": 5, "end_bar": 12,

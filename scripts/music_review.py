@@ -1384,7 +1384,7 @@ def main() -> int:
             "cpu_threads_requested": CPU_THREADS,
             "prompt_language": "English",
             "report_language": "Simplified Chinese",
-            "review_profile": "MIDI-render-aware section-matrix diagnosis v4",
+            "review_profile": "MIDI-render-aware section-matrix diagnosis v5",
             "archive_sha256_expected": os.environ.get(
                 "MOSS_HOT_STEP_ARCHIVE_SHA256", HOT_STEP_CPU_SHA256
             ),
@@ -1518,8 +1518,8 @@ def main() -> int:
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
             context_data, context_prompt = build_verified_composition_context(duration)
             review["verified_composition_context"] = context_data
-            review["runtime"]["review_profile"] = "MIDI-render-aware section-matrix diagnosis v4"
-            review["runtime"]["prompt_version"] = 4
+            review["runtime"]["review_profile"] = "MIDI-render-aware section-matrix diagnosis v5"
+            review["runtime"]["prompt_version"] = 5
             prompt_text = PROMPT + "\n\n" + context_prompt + "\n"
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
