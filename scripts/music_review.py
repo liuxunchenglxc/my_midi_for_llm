@@ -19,7 +19,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("MOSS_BUILD_DIR", str(ROOT / "build")))
 AUDIO = Path(os.environ.get("MOSS_AUDIO_PATH", str(BUILD / "imperial_garden.flac")))
-AUDIO_WAV = BUILD / "music_review_input.wav"
+AUDIO_WAV = BUILD / "music_review_input_48k_stereo.wav"
 MIDI = BUILD / "imperial_garden.mid"
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
@@ -57,32 +57,20 @@ MIN_MODEL_BYTES = {
 }
 CPU_THREADS = 4
 
-PROMPT = """You are listening to a finished music recording. Your task is to report what you actually hear in the audio, not to review source code or judge a composition plan.
+PROMPT = """请只根据你实际听到的音频，写一份具体的听觉观察记录。
 
-The audio is a mono downmix of a MIDI performance rendered with a General MIDI SoundFont. Do not infer exact instrument identities when timbres are ambiguous. Describe the audible timbre, register and role instead.
+请自然描述这段音乐中的声音、音色、可能的乐器、声部关系、旋律、节奏、织体、空间感、动态变化、段落衔接和结尾。特别留意不同声音叠加后形成的合奏音色，以及前景与背景之间的关系。
 
-Do not receive or assume any MIDI, MMD, score, track list, section map, pitch whitelist, tempo, key, chord chart or composition brief. Do not invent source facts. Do not claim exact notes, chords, BPM, time signature or bar numbers.
+请如实写出你听到的内容。对乐器或音色有判断时，可以直接说明你的听觉判断；存在多种可能时，说明不确定之处。不要为了显得谨慎而回避具体的听觉描述，也不要为了完整而补充听不到的细节。
 
-Listen for:
-- overall musical character and atmosphere;
-- foreground and background layers, their register and timbre;
-- melodic contour and whether a recognizable motif returns or develops;
-- rhythmic motion, note density, repetition and changes in texture;
-- dynamic shape, transitions, pauses, abrupt changes and the ending;
-- audible masking, harshness, muddiness, clipping, glitches or other concrete artifacts.
+只描述音频本身。不要猜测或补写任何音频之外的背景信息。不要给出修改方案或质量评分。
 
-Separate direct observations from uncertainty. If you cannot identify an instrument confidently, describe what it sounds like rather than guessing. Do not flatter the composition, force a negative critique, propose edits, or output a structured recommendation. If a feature is not clear in the audio, say so.
-
-OUTPUT LANGUAGE: Simplified Chinese.
-
-Use concise, concrete listening notes under these headings:
+使用简体中文，按以下主题组织观察：
 一、整体听感
 二、主要声音与声部关系
 三、旋律、节奏与织体变化
 四、动态、段落过渡与结尾
-五、可疑听感与判断局限
-
-This is an auditory observation report only. It is not a quality score, source audit, or editing decision."""
+五、可疑听感与判断局限"""
 
 GM_PROGRAM_NAMES = {
     0: "Acoustic Grand Piano",
@@ -759,12 +747,12 @@ def main() -> int:
             #   sh: 1: /usr/bin/ffmpeg -y ...: not found
             # Feed ace-caption a canonical WAV instead; WAV is read directly and
             # bypasses that broken CLI transcoding path.
-            log("preparing mono 16 kHz PCM WAV for MOSS-Music")
+            log("preparing 48 kHz stereo PCM WAV for MOSS-Music; runtime handles any model-required resampling")
             converted = subprocess.run(
                 [
                     ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                     "-i", str(AUDIO), "-map", "0:a:0", "-vn",
-                    "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+                    "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le",
                     str(AUDIO_WAV),
                 ],
                 capture_output=True,
@@ -790,8 +778,8 @@ def main() -> int:
             review["model_input"] = {
                 "path": str(AUDIO_WAV),
                 "codec": "pcm_s16le",
-                "sample_rate": 16000,
-                "channels": 1,
+                "sample_rate": 48000,
+                "channels": 2,
                 "duration_seconds": wav_duration,
                 "size_bytes": AUDIO_WAV.stat().st_size,
                 "sha256": sha256_file(AUDIO_WAV),
@@ -861,10 +849,11 @@ def main() -> int:
                 executable.chmod(executable.stat().st_mode | 0o111)
 
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
-            context_data, _context_prompt = build_verified_composition_context(duration)
-            review["verified_composition_context"] = context_data
-            review["runtime"]["review_profile"] = "audio-only listening observation v6"
-            review["runtime"]["prompt_version"] = 6
+            # MOSS receives only the rendered audio and the neutral listening task.
+            # No MMD, MIDI, track list, section labels, key, tempo or composition notes
+            # are passed into the model prompt or inference arguments.
+            review["runtime"]["review_profile"] = "blind audio listening observation v7"
+            review["runtime"]["prompt_version"] = 7
             prompt_text = build_model_prompt()
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
