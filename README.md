@@ -119,6 +119,8 @@ python -m pip install -r requirements.txt
 python scripts/build.py
 ```
 
+默认 SoundFont 路径为 `/usr/share/sounds/sf2/FluidR3_GM.sf2`。其他安装位置可以通过环境变量 `SOUNDFONT` 指定。
+
 构建产物位于 `build/`。脚本采用报告式错误处理：失败详情记录在 `build/report.json`，脚本本身保持零退出码，以便 CI 仍然上传诊断产物。
 
 ## 源文件与说明
