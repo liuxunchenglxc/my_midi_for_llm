@@ -31,7 +31,7 @@ GitHub Actions Artifact
 - **唯一权威源文件：** `.mmd`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
 - **MIDI 编译：** 使用锁定版本的 MIDI Markdown 解析器与事件展开器，由仓库内的 Python 适配器逐轨写入标准 MIDI。上游 CLI 的多轨编译/统计路径存在 `Track` AST 类型错误，因此不直接调用其 `compile` 子命令。
 - **音频渲染：** FluidSynth 使用 General MIDI SoundFont 离线渲染。
-- **最终音频：** FLAC，无损编码，统一按 EBU R128 综合响度目标 -18 LUFS、真峰值上限 -1 dBTP 进行响度处理，并保留更自然的动态范围，并保持 44.1 kHz / 16-bit；独立上传为单文件 Artifact，上传压缩级别设为 0。MIDI 与构建诊断另行上传。
+- **最终音频：** FLAC，无损编码，统一按 EBU R128 综合响度目标 -18 LUFS、真峰值上限 -1 dBTP 进行响度处理，并保留更自然的动态范围；音频保持 44.1 kHz / 16-bit；独立上传为单文件 Artifact，上传压缩级别设为 0。MIDI 与构建诊断另行上传。
 - **构建失败处理：** 构建脚本逐阶段捕获异常，生成 `build/report.json` 和 Actions Summary；Workflow 与关键步骤也启用 `continue-on-error`，避免一次工具链故障形成失败通知邮件。
 
 ## 获取音频
