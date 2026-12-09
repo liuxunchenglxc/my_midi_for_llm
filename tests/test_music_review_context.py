@@ -192,10 +192,7 @@ class ReviewAuditV4Tests(unittest.TestCase):
     def test_run20_timeline_and_source_conflicts_are_rejected(self) -> None:
         context = self.make_context()
         body = """小提琴在13秒后接续主题。
-主题 A段（00:13–00:38）：小提琴旋律突出，但大提琴退居背景。
-主题 B段（00:38–01:03）：大提琴持续的低音作为内声部。
-发展段（01:03–02:06）：多声部交织。
-尾声段（02:32–02:56）：声音缓缓消散。
+引子部分（0:00–0:13）：钢琴主导，大提琴短暂点缀；主题A段（00:13–00:38）：小提琴旋律突出，大提琴退居背景；主题B段（00:38–01:03）：大提琴持续的低音作为内声部；发展段（01:03–02:06）：多声部交织；再现段（02:06–02:32）：配器更丰满；尾声段（02:32–02:56）：声音缓缓消散。
 BEGIN_RECOMMENDATIONS_JSON
 {"recommendations":[]}
 END_RECOMMENDATIONS_JSON"""

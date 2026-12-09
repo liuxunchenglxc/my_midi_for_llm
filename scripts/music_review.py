@@ -803,20 +803,70 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                                 "line": line.strip(),
                             })
 
-    # Build section blocks so a heading and its descriptive paragraphs are audited together.
-    # The JSON edit payload is excluded; its section_id is already validated separately.
+    # Build section blocks from both separate headings and inline section labels.
+    # This accepts the compact one-paragraph format used by the earlier MOSS runs.
     analysis_body = body.split("BEGIN_RECOMMENDATIONS_JSON", 1)[0]
-    section_blocks: dict[str, list[tuple[int, str]]] = {str(section.get("id")): [] for section in sections}
+    section_blocks: dict[str, list[tuple[int, str]]] = {
+        str(section.get("id")): [] for section in sections
+    }
     current_section_id: str | None = None
+    ignored_chars = set("|｜:：,，.。()（）[]【】")
+
+    def normalized_with_positions(value: str) -> tuple[str, list[int]]:
+        normalized_chars: list[str] = []
+        original_positions: list[int] = []
+        for position, char in enumerate(value.lower()):
+            if re.match(r"\s", char) or char in ignored_chars:
+                continue
+            normalized_chars.append(char)
+            original_positions.append(position)
+        return "".join(normalized_chars), original_positions
+
     for line_number, line in enumerate(analysis_body.splitlines(), start=1):
-        normal_line = _normalise_audit_text(line)
-        line_sections = [
-            section for section in sections
-            if any(_normalise_audit_text(alias) in normal_line for alias in _section_aliases(section))
-        ]
-        if len(line_sections) == 1:
-            current_section_id = str(line_sections[0].get("id"))
-        if current_section_id is not None:
+        normalized_line, original_positions = normalized_with_positions(line)
+        mentions: list[tuple[int, int, str, int]] = []
+        for section in sections:
+            section_id = str(section.get("id"))
+            for alias in _section_aliases(section):
+                normalized_alias, _ = normalized_with_positions(alias)
+                if not normalized_alias:
+                    continue
+                search_from = 0
+                while True:
+                    found = normalized_line.find(normalized_alias, search_from)
+                    if found < 0:
+                        break
+                    original_start = original_positions[found]
+                    original_end = original_positions[found + len(normalized_alias) - 1] + 1
+                    mentions.append((original_start, original_end, section_id, len(normalized_alias)))
+                    search_from = found + 1
+
+        # Deduplicate aliases that point to the same section at the same text position.
+        by_start: dict[int, tuple[int, int, str, int]] = {}
+        for mention in sorted(mentions, key=lambda item: (item[0], -item[3])):
+            existing = by_start.get(mention[0])
+            if existing is None or mention[3] > existing[3]:
+                by_start[mention[0]] = mention
+        ordered_mentions = sorted(by_start.values(), key=lambda item: item[0])
+
+        if ordered_mentions:
+            first_start = ordered_mentions[0][0]
+            if current_section_id is not None and first_start > 0:
+                prefix = line[:first_start].strip()
+                if prefix:
+                    section_blocks.setdefault(current_section_id, []).append((line_number, prefix))
+
+            for index, (mention_start, _, section_id, _) in enumerate(ordered_mentions):
+                next_start = (
+                    ordered_mentions[index + 1][0]
+                    if index + 1 < len(ordered_mentions)
+                    else len(line)
+                )
+                segment = line[mention_start:next_start].strip()
+                if segment:
+                    section_blocks.setdefault(section_id, []).append((line_number, segment))
+                current_section_id = section_id
+        elif current_section_id is not None:
             section_blocks.setdefault(current_section_id, []).append((line_number, line))
 
     for section in sections:
@@ -863,7 +913,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                             "section_id": section_id,
                             "section": section.get("label"),
                             "track": track_name,
-                            "source_note_count": 0,
+                            "source_overlap_count": 0,
                             "line": line.strip(),
                             "audit_scope": "section_block",
                         })
