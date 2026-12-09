@@ -2,6 +2,7 @@
 """GitHub Actions orchestration for persistent CPU preparation and Kaggle T4 review."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -21,9 +22,10 @@ KAGGLE_PUSH_TIMEOUT = 7200
 PREPARE_POLL_TIMEOUT = 5 * 60 * 60
 REVIEW_POLL_TIMEOUT = 3 * 60 * 60
 KAGGLE_CLI_VERSION = "2.2.5"
-AUDIO_URL = (
+AUDIO_URL = os.environ.get(
+    "MOSS_AUDIO_URL",
     "https://github.com/liuxunchenglxc/my_midi_for_llm/"
-    "releases/download/latest-audio/imperial_garden.flac"
+    "releases/download/latest-audio/imperial_garden.flac",
 )
 
 
@@ -203,6 +205,7 @@ GPU_KERNEL_TEMPLATE = r'''#!/usr/bin/env python3
 """Kaggle T4 inference entry point. The MOSS review module is embedded at push time."""
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
@@ -217,6 +220,7 @@ EMBEDDED_MUSIC_REVIEW = __EMBEDDED_MUSIC_REVIEW__
 EMBEDDED_BUILD_REPORT_JSON = __EMBEDDED_BUILD_REPORT_JSON__
 EMBEDDED_MMD_SOURCE_PATH = __EMBEDDED_MMD_SOURCE_PATH__
 EMBEDDED_MMD_SOURCE = __EMBEDDED_MMD_SOURCE__
+EMBEDDED_MIDI_BASE64 = __EMBEDDED_MIDI_BASE64__
 
 
 class Tee:
@@ -298,6 +302,11 @@ def main():
             json.dumps(embedded_report, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+    if EMBEDDED_MIDI_BASE64:
+        midi_path = build / "imperial_garden.mid"
+        midi_path.write_bytes(base64.b64decode(EMBEDDED_MIDI_BASE64, validate=True))
+        if midi_path.stat().st_size < 100:
+            raise RuntimeError("Embedded MIDI source is missing or unexpectedly small")
     if EMBEDDED_MMD_SOURCE_PATH and EMBEDDED_MMD_SOURCE:
         source_path = (working / EMBEDDED_MMD_SOURCE_PATH).resolve()
         try:
@@ -317,6 +326,16 @@ def main():
                 require("curl")
                 require("ffmpeg")
                 require("ffprobe")
+                try:
+                    import mido  # noqa: F401
+                except ImportError:
+                    subprocess.run(
+                        [
+                            sys.executable, "-m", "pip", "install",
+                            "--disable-pip-version-check", "mido>=1.3.0,<2",
+                        ],
+                        check=True, timeout=180,
+                    )
                 manifest, models, executable, engine_dir = locate_runtime()
                 devices, selected = choose_gpu()
 
@@ -462,6 +481,10 @@ def review():
         )
         mmd_source_path = ""
         mmd_source_text = ""
+        midi_path = BUILD / "imperial_garden.mid"
+        if not midi_path.is_file() or midi_path.stat().st_size < 100:
+            raise RuntimeError("The exact built MIDI file is required for source-audited Kaggle review.")
+        midi_base64 = base64.b64encode(midi_path.read_bytes()).decode("ascii")
         source_rel = str(build_report.get("source", "")).strip()
         if source_rel:
             candidate = (ROOT / source_rel).resolve()
@@ -485,6 +508,9 @@ def review():
         )
         embedded = embedded.replace(
             "__EMBEDDED_MMD_SOURCE__", json.dumps(mmd_source_text, ensure_ascii=False)
+        )
+        embedded = embedded.replace(
+            "__EMBEDDED_MIDI_BASE64__", json.dumps(midi_base64)
         )
         # Validate the fully rendered single-file Kaggle script on the CPU runner
         # before uploading it or reserving any Kaggle GPU time.

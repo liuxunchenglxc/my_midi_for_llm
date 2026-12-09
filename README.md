@@ -54,7 +54,7 @@ build/*.png + FFT JSON                      ▼
 
 **默认使用 GitHub Actions CPU。** 每次 main 分支 push 构建都直接运行 `scripts/music_review.py`，使用 HOT-Step CPP CPU 版、Q4_K_M 语言模型、F16 音频塔和 4 个 CPU 线程。它不依赖 Kaggle Token，也不会因 Kaggle GPU 排队而延迟构建。
 
-评审提示词采用 MIDI 渲染感知模式：每次运行从当前 `build/report.json` 和对应 MMD 源文件生成已验证的声部清单、GM Program、音符数量、音阶校验结果与段落时间线。模型必须区分“源文件中存在”与“混音中可辨识”，并且只提出可通过 MMD/MIDI 修改的建议；它不会再把合成音频当作麦克风录制的真人演奏。完整的本次提示词与上下文保存在 `music_review.prompt.txt` Artifact 中，便于逐轮审计。
+评审提示词采用 MIDI 渲染感知模式：每次运行从当前 `build/report.json`、生成的 MIDI 和对应 MMD 源文件生成已验证的逐轨小节范围、分段音符数、音区、力度/控制器范围、GM Program、段落角色说明与五声音阶约束。模型必须区分“源文件中存在”与“混音中可辨识”，对照每段预设的主奏角色与实际前景，并且只提出可通过 MMD/MIDI 修改的建议。生成后还会自动扫描越界音高/和弦、现场录音类建议和轨道进出场调整；规则扫描只负责标记明显违规项，不能代替音乐性审核。完整的本次提示词与上下文保存在 `music_review.prompt.txt` Artifact 中，便于逐轮审计。
 
 在 GitHub 仓库 **Actions → Render music → Run workflow** 手动运行时，可以通过 `review_backend` 选择：
 
@@ -81,7 +81,7 @@ CPU 路径直接运行 `scripts/music_review.py`，下载 Q4_K_M 语言模型、
 
 #### 推理过程
 
-选择 Kaggle 后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再检查持久化 CPU Runtime。若它尚不存在或上次准备失败，工作流先提交并等待私有 CPU Kernel 完成；只有准备完成后才提交 Kaggle GPU Kernel `moss-music-review`。GPU Kernel 使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载持久化运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`music_review.prompt.txt`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
+选择 Kaggle 后，GitHub Actions 会同时更新用户下载入口 `latest-audio`，并为本次 commit 发布一个不可变的 `audio-<commit SHA>` FLAC 资产。Kaggle Kernel 使用该不可变 URL，避免排队期间 `latest-audio` 被后续构建覆盖而导致音频与 MIDI/MMD 上下文错配；随后再检查持久化 CPU Runtime。若它尚不存在或上次准备失败，工作流先提交并等待私有 CPU Kernel 完成；只有准备完成后才提交 Kaggle GPU Kernel `moss-music-review`。GPU Kernel 使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载持久化运行时，并同时携带本轮构建的 MIDI、MMD、`report.json` 与不可变 FLAC URL，以生成和 CPU 后端一致的源上下文，最后将 `music_review.md`、`music_review.json`、`music_review.prompt.txt`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
 
 Kaggle 的资源分配与排队时间由平台调度，无法保证提交后立即运行。当前固定使用的 Kaggle CLI 2.2.5 没有公开的 Kernel session 取消子命令；若 GitHub Actions 在远端 Kernel 仍排队时自动切回 CPU，远端任务可能随后才启动并占用 GPU。因此目前不做“排队超时后自动回退”，而是将 Kaggle 设为手动选择项；普通 push 始终走本机 CPU 路径。需要停止 Kaggle 工作时，应同时检查 Kaggle 侧 Kernel 状态，不能只依赖取消 GitHub Actions。
 
@@ -95,7 +95,7 @@ Kaggle 的资源分配与排队时间由平台调度，无法保证提交后立�
 ### 评审产物与边界
 
 - 评审报告固定为 `build/music_review.md`、`build/music_review.json`，同时合并回 `build/report.json` 并写入 Actions Summary。
-- CPU 路径会额外保留模型原始输出 `build/music_review.raw.txt` 和本轮完整提示词 `build/music_review.prompt.txt`；Kaggle 路径会取回相同提示词，并附带推理日志和 Runner 状态文件。
+- CPU 路径会额外保留模型原始输出 `build/music_review.raw.txt` 和本轮完整提示词 `build/music_review.prompt.txt`；Kaggle 路径会取回相同提示词，并附带推理日志和 Runner 状态文件。`music_review.json` 记录 `prompt_version`、提示词 SHA-256、逐轨源事实和 `recommendation_audit` 规则扫描结果。
 - Kaggle 路径没有配置 `KAGGLE_API_TOKEN` 时，MOSS 步骤标记为 `skipped`；默认 CPU 路径不需要该 Secret。
 - Kaggle Kernel 设为私有；模型文件保留在你的 Kaggle Kernel output 中。GitHub Actions 只取回评审报告和诊断日志，不会把约 15 GB 的模型文件上传到 GitHub Artifacts。
 - 解释边界：模型提供听感描述和定性意见，不是客观音频质量评分器。精确调性、速度等事实仍以 MIDI 和本地分析为准；Q4_K_M 与 Q8_0 的音质差异尚无本项目独立对照结果。评审不会自动改写 MMD。
@@ -141,5 +141,6 @@ python scripts/build.py
 
 - 仅在 `main` 分支发生音乐源文件、构建脚本、依赖或工作流变更时自动构建。
 - PR 创建和更新不会触发构建；合并后只触发一次 main push 构建。
+- PR 中的 Python 改动仅触发轻量语法检查和 MIDI 评审上下文单元测试，不会启动音乐渲染或长时间听音任务。
 - push 事件的听音评审默认使用 GitHub Actions CPU；手动运行 `Render music` 时可选择 CPU（默认）或 Kaggle。
 - 构建失败会被捕获并写入报告；作业采用容错配置，避免错误通知邮件。
