@@ -10,6 +10,15 @@ on:
       - "requirements.txt"
       - ".github/workflows/render-music.yml"
   workflow_dispatch:
+    inputs:
+      review_backend:
+        description: "听音评审后端（push 触发时固定使用 local）"
+        required: true
+        type: choice
+        default: local
+        options:
+          - local
+          - kaggle
 
 permissions:
   contents: write
@@ -75,11 +84,26 @@ jobs:
           echo "## FLAC 原始文件" >> "$GITHUB_STEP_SUMMARY"
           echo "[下载 imperial_garden.flac](https://github.com/${{ github.repository }}/releases/download/latest-audio/imperial_garden.flac)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run MOSS-Music review on Kaggle T4
+      - name: Run MOSS-Music listening review
         if: always() && steps.publish_flac.outcome == 'success' && hashFiles('build/imperial_garden.flac') != ''
-        run: python scripts/kaggle_moss.py review
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          MOSS_REVIEW_BACKEND: ${{ inputs.review_backend || 'local' }}
+        run: |
+          case "$MOSS_REVIEW_BACKEND" in
+            local)
+              echo "Using the default GitHub Actions CPU backend."
+              python scripts/music_review.py
+              ;;
+            kaggle)
+              echo "Using the explicitly selected Kaggle T4 backend."
+              python scripts/kaggle_moss.py review
+              ;;
+            *)
+              echo "Unsupported MOSS_REVIEW_BACKEND: $MOSS_REVIEW_BACKEND" >&2
+              exit 2
+              ;;
+          esac
 
       - name: Upload MIDI, listening review and build diagnostics
         if: always()
@@ -92,6 +116,7 @@ jobs:
             build/build.log
             build/music_review.md
             build/music_review.json
+            build/music_review.raw.txt
             build/kaggle_moss_inference.log
             build/kaggle_runner_status.json
           if-no-files-found: warn
