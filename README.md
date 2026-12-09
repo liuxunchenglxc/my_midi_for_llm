@@ -6,7 +6,7 @@
 
 ## 创作与构建流程
 
-\`\`\`text
+```text
 compositions/*.mmd
        │
        ▼
@@ -26,32 +26,32 @@ FFmpeg (lossless FLAC)
        │
        ▼
 GitHub Actions Artifact
-\`\`\`
+```
 
-- **唯一权威源文件：** \`.mmd\`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
+- **唯一权威源文件：** `.mmd`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
 - **MIDI 编译：** 使用锁定版本的 MIDI Markdown 编译器。
 - **音频渲染：** FluidSynth 使用 General MIDI SoundFont 离线渲染。
 - **最终音频：** FLAC，无损编码；同时保留 MIDI，便于继续编辑或导入 DAW。
-- **构建失败处理：** 构建脚本逐阶段捕获异常，生成 \`build/report.json\` 和 Actions Summary；Workflow 与关键步骤也启用 \`continue-on-error\`，避免一次工具链故障形成失败通知邮件。
+- **构建失败处理：** 构建脚本逐阶段捕获异常，生成 `build/report.json` 和 Actions Summary；Workflow 与关键步骤也启用 `continue-on-error`，避免一次工具链故障形成失败通知邮件。
 
 ## 获取音频
 
-合并到 \`main\` 后，GitHub Actions 会自动运行 \`Render music\` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**，下载构建产物，其中包含 FLAC、MIDI 和报告。
+合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**，下载构建产物，其中包含 FLAC、MIDI 和报告。
 
 ## 本地构建
 
 要求 Python 3.12+、FluidSynth、FluidR3 GM SoundFont 和 FFmpeg。
 
-\`\`\`bash
+```bash
 sudo apt-get update
 sudo apt-get install -y fluidsynth fluid-soundfont-gm ffmpeg
 python -m pip install -r requirements.txt
 python scripts/build.py
-\`\`\`
+```
 
-默认 SoundFont 路径为 \`/usr/share/sounds/sf2/FluidR3_GM.sf2\`。其他安装位置可以通过环境变量 \`SOUNDFONT\` 指定。
+默认 SoundFont 路径为 `/usr/share/sounds/sf2/FluidR3_GM.sf2`。其他安装位置可以通过环境变量 `SOUNDFONT` 指定。
 
-构建产物位于 \`build/\`。脚本采用报告式错误处理：失败详情记录在 \`build/report.json\`，脚本本身保持零退出码，以便 CI 仍然上传诊断产物。
+构建产物位于 `build/`。脚本采用报告式错误处理：失败详情记录在 `build/report.json`，脚本本身保持零退出码，以便 CI 仍然上传诊断产物。
 
 ## 源文件与说明
 
@@ -61,13 +61,13 @@ python scripts/build.py
 - [MIDI Markdown 项目](https://github.com/cjgdev/midi-markdown)
 - [FluidSynth](https://www.fluidsynth.org/)
 
-当前 MMD 依赖固定为 \`midi-markdown==0.1.0\`。该上游项目目前标记为 Alpha，因此本仓库固定版本并通过实际编译、MIDI 结构检查和音频探测验证构建结果；升级时应先验证，不自动追随上游最新版本。
+当前 MMD 依赖固定为 `midi-markdown==0.1.0`。该上游项目目前标记为 Alpha，因此本仓库固定版本并通过实际编译、MIDI 结构检查和音频探测验证构建结果；升级时应先验证，不自动追随上游最新版本。
 
-默认使用 Ubuntu 提供的 \`FluidR3_GM.sf2\`。不同 SoundFont、FluidSynth 版本可能产生音色差异，因此 FLAC 是特定构建环境的渲染结果。
+默认使用 Ubuntu 提供的 `FluidR3_GM.sf2`。不同 SoundFont、FluidSynth 版本可能产生音色差异，因此 FLAC 是特定构建环境的渲染结果。
 
 ## Workflow 触发策略
 
-- 仅在 \`main\` 分支发生音乐源文件、构建脚本、依赖或工作流变更时自动构建。
+- 仅在 `main` 分支发生音乐源文件、构建脚本、依赖或工作流变更时自动构建。
 - PR 创建和更新不会触发构建；合并后只触发一次 main push 构建。
 - 允许手动运行。
 - 构建失败会被捕获并写入报告；作业采用容错配置，避免错误通知邮件。
