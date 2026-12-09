@@ -223,6 +223,12 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
     except (OSError, json.JSONDecodeError):
         report = {}
 
+    if not source_text:
+        raise RuntimeError(
+            "The matching MMD source could not be loaded from build/report.json; "
+            "MOSS review requires the exact source file for v3 context."
+        )
+
     midi = report.get("midi", {}) if isinstance(report, dict) else {}
     midi_duration = midi.get("duration_seconds")
     if midi_duration is not None:
@@ -318,9 +324,21 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         }
         context["sections"].append(section)
 
+    if not context["sections"]:
+        raise RuntimeError("The MMD master track did not provide a usable section timeline.")
+
     context["tracks"] = read_midi_track_profiles(
         MIDI, context["sections"], midi, tempo, signature_top
     )
+    expected_track_count = sum(
+        1 for item in midi.get("tracks", [])
+        if int(item.get("notes", 0)) > 0 and str(item.get("name", "")).lower() != "master"
+    )
+    if expected_track_count and len(context["tracks"]) != expected_track_count:
+        raise RuntimeError(
+            f"MIDI source profile count mismatch: parsed {len(context['tracks'])} "
+            f"active tracks, build report says {expected_track_count}"
+        )
 
     validation = (
         midi.get("arrangement_scale_validation")
@@ -428,7 +446,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
     )
     out_of_scope = sorted({term for term in live_terms if term.lower() in body.lower()})
 
-    schedule_terms = ("推迟", "延迟", "提前", "后移", "移除", "删除", "进入时间")
+    schedule_terms = ("推迟", "延迟", "提前", "后移", "移除", "删除", "移到", "移至", "改到", "进入时间", "才进入", "之后进入", "再进入", "延后")
     track_aliases = {
         "piano": ("钢琴", "piano"),
         "cello": ("大提琴", "cello"),
