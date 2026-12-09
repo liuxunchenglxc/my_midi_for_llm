@@ -170,8 +170,8 @@ def measure_ebu_r128(ffmpeg: str, audio_path: Path) -> tuple[float, float]:
     if result.returncode != 0:
         raise RuntimeError(f"EBU R128 analysis failed for {audio_path}: {result.stderr[-1200:]}")
 
-    integrated_match = re.findall(r"\\bI:\\s*(-?\\d+(?:\\.\\d+)?)\\s+LUFS", result.stderr)
-    peak_match = re.findall(r"Peak:\\s*(-?\\d+(?:\\.\\d+)?)\\s+dBFS", result.stderr)
+    integrated_match = re.findall(r"\bI:\\s*(-?\\d+(?:\\.\\d+)?)\s+LUFS", result.stderr)
+    peak_match = re.findall(r"Peak:\\s*(-?\\d+(?:\\.\\d+)?)\s+dBFS", result.stderr)
     if not integrated_match or not peak_match:
         raise ValueError(f"Could not read EBU R128 metrics for {audio_path}")
     return float(integrated_match[-1]), float(peak_match[-1])
