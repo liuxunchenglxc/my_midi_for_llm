@@ -24,8 +24,17 @@ build/*.wav
        ▼
 FFmpeg (lossless FLAC)
        │
-       ▼
-GitHub Actions Artifact
+       ├───────────────────────────────┐
+       ▼                               ▼
+GitHub Actions Artifact          MOSS-Music 8B Instruct
+                                HOT-Step CPP / GGML CPU
+                                       │
+                                       ▼
+                              build/music_review.md
+                              build/music_review.json
+                                       │
+                                       ▼
+                              MIDI + 评审报告 Artifact
 ```
 
 - **唯一权威源文件：** `.mmd`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
@@ -35,9 +44,22 @@ GitHub Actions Artifact
 - **最终音频：** 先测量 WAV 的 EBU R128 综合响度与真峰值，再用恒定增益校准到 -18 LUFS / -1 dBTP 上限，不使用动态压缩；最终为 44.1 kHz / 16-bit FLAC。独立上传为单文件 Artifact，上传压缩级别设为 0。MIDI 与构建诊断另行上传。
 - **构建失败处理：** 构建脚本逐阶段捕获异常，生成 `build/report.json` 和 Actions Summary；Workflow 与关键步骤也启用 `continue-on-error`，避免一次工具链故障形成失败通知邮件。
 
+## 自动听音评审
+
+FLAC 渲染完成后，Workflow 会调用 [HOT-Step CPP](https://github.com/scragnog/HOT-Step-CPP) 的原生 GGML `ace-caption`，让 [MOSS-Music-8B-Instruct](https://huggingface.co/OpenMOSS-Team/MOSS-Music-8B-Instruct) 直接读取最终 FLAC，并生成中文听音报告。
+
+- **推理后端：** Linux CPU，不依赖 CUDA、T4 或外部推理 API。使用 HOT-Step CPP v1.6.0 的 Linux x64 CPU 发行包。
+- **模型：** Q4_K_M 语言模型（约 5.2 GB）+ F16 音频塔（约 1.7 GB）。音频塔保持 F16，使用项目提供的音频特征注入实现；普通 llama.cpp 只加载语言模型不足以完成听音。
+- **首次下载：** 约 6.9 GB 模型权重和约 147 MB CPU 运行包。Actions Cache 缓存模型权重；缓存被驱逐时会自动重新下载。
+- **报告：** `build/music_review.md`、`build/music_review.json`，并写入 `build/report.json` 和 Actions Summary。评审报告随 MIDI 与诊断 Artifact 上传。
+- **容错：** 听音步骤失败或超时会在报告中标记为 failed；FLAC 上传与 MIDI 构建产物仍然保留。
+- **解释边界：** 模型提供听感描述和定性意见，不是客观音频质量评分器。Q4 量化版本与 Q8 的质量差异尚无独立对照结果；精确调性、速度等事实仍以 MIDI 和本地分析为准。评审不会自动改写 MMD。
+
+CPU 推理会显著慢于 GPU，Workflow 超时窗口已相应放宽。仓库为公开仓库，使用 GitHub 标准公开 Runner；具体运行时间取决于音频长度、缓存状态和当时的 Runner 性能。
+
 ## 获取音频
 
-合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**。选择 `imperial-garden-flac-<run>` 获取单独的 FLAC；MIDI 与报告位于另一个独立 Artifact。GitHub Actions 的 Artifact 下载接口仍以 ZIP 容器交付，但 FLAC Artifact 内只包含 FLAC 文件，且不进行二次压缩。
+合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**。选择 `imperial-garden-flac-<run>` 获取单独的 FLAC；MIDI、`music_review.md`、`music_review.json` 与构建诊断位于另一个独立 Artifact。GitHub Actions 的 Artifact 下载接口仍以 ZIP 容器交付，但 FLAC Artifact 内只包含 FLAC 文件，且不进行二次压缩。
 
 ## 本地构建
 
