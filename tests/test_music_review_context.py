@@ -128,10 +128,99 @@ time_signature: [4, 4]
         self.assertTrue(audit["warnings"])
 
     def test_recommendation_audit_accepts_only_allowed_pitch_material(self) -> None:
-        body = "保持 D、E、F#、A、B 音级，尾声维持 D-A-D 的开放终止。"
+        body = (
+            "保持 D、E、F#、A、B 音级，尾声维持开放终止。\\n"
+            "BEGIN_RECOMMENDATIONS_JSON\\n"
+            "{\\"recommendations\\":[]}\\n"
+            "END_RECOMMENDATIONS_JSON"
+        )
         audit = music_review.audit_model_recommendations(body, {})
         self.assertEqual(audit["out_of_scale_tokens"], [])
         self.assertEqual(audit["warnings"], [])
+
+
+class ReviewAuditV4Tests(unittest.TestCase):
+    def make_context(self) -> dict:
+        sections = [
+            {"id": "S2", "label": "主题 A｜沿水而行", "bar": 5, "end_bar": 12,
+             "end_bar_exclusive": 13, "start_seconds": 12.632, "end_seconds": 37.895,
+             "time_range": "00:13–00:38"},
+            {"id": "S3", "label": "主题 B｜回廊与风", "bar": 13, "end_bar": 20,
+             "end_bar_exclusive": 21, "start_seconds": 37.895, "end_seconds": 63.158,
+             "time_range": "00:38–01:03"},
+            {"id": "S4", "label": "发展｜曲径转折", "bar": 21, "end_bar": 28,
+             "end_bar_exclusive": 29, "start_seconds": 63.158, "end_seconds": 88.421,
+             "time_range": "01:03–01:28"},
+            {"id": "S5", "label": "再现｜庭深花明", "bar": 29, "end_bar": 40,
+             "end_bar_exclusive": 41, "start_seconds": 88.421, "end_seconds": 126.316,
+             "time_range": "01:28–02:06"},
+            {"id": "S6", "label": "尾声｜水静云闲", "bar": 41, "end_bar": 48,
+             "end_bar_exclusive": 49, "start_seconds": 126.316, "end_seconds": 151.776,
+             "time_range": "02:06–02:32"},
+        ]
+        def track(name: str, s2: int, s3: int, first: float, last: float) -> dict:
+            by_bar = {"5": 3, "6": 3, "13": 3, "14": 3, "41": 2}
+            vel = {bar: {"note_count": count, "min": 30, "max": 50, "median": 40}
+                   for bar, count in by_bar.items()}
+            return {
+                "name": name, "notes_by_section": [
+                    {"section_id": "S2", "note_count": s2},
+                    {"section_id": "S3", "note_count": s3},
+                    {"section_id": "S6", "note_count": 2},
+                ],
+                "notes_by_bar": by_bar, "velocity_by_bar": vel,
+                "cc11_events": [{"bar": 41, "tick": 38400, "value": 36}],
+                "first_note_seconds": first, "last_note_end_seconds": last,
+            }
+        return {
+            "sections": sections,
+            "tracks": [
+                track("cello", 23, 0, 11.842, 151.776),
+                track("violin", 0, 22, 37.895, 149.684),
+                track("piano", 16, 16, 0.0, 151.776),
+                track("warm_synth_pad", 8, 8, 0.0, 151.776),
+            ],
+        }
+
+    def test_run20_timeline_and_source_conflicts_are_rejected(self) -> None:
+        context = self.make_context()
+        body = """小提琴在13秒后接续主题。
+主题 A段（00:13–00:38）：小提琴旋律突出，但大提琴退居背景。
+发展段（01:03–02:06）：多声部交织。
+尾声段（02:32–02:56）：声音缓缓消散。
+BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[]}
+END_RECOMMENDATIONS_JSON"""
+        audit = music_review.audit_model_recommendations(body, context)
+        self.assertEqual(audit["status"], "rejected")
+        self.assertTrue(audit["source_section_track_conflicts"])
+        self.assertTrue(audit["track_entry_time_conflicts"])
+        self.assertTrue(audit["section_time_range_mismatches"])
+
+    def test_structured_velocity_edit_passes_when_scope_is_verified(self) -> None:
+        context = self.make_context()
+        body = """BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[{"section_id":"S2","track_id":"piano","start_bar":5,"end_bar":12,"parameter":"velocity_delta","delta":2,"audible_evidence":"主题段中钢琴音头略被持续弦乐掩蔽，轻微提高其现有音符力度有助于辨识。"}]}
+END_RECOMMENDATIONS_JSON"""
+        audit = music_review.audit_model_recommendations(body, context)
+        self.assertEqual(audit["status"], "passed")
+        self.assertEqual(len(audit["approved_recommendations"]), 1)
+
+    def test_cc11_requires_exact_existing_value(self) -> None:
+        context = self.make_context()
+        body = """BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[{"section_id":"S6","track_id":"warm_synth_pad","start_bar":41,"end_bar":41,"parameter":"cc11_set","bar":41,"current_value":35,"value":40,"audible_evidence":"尾声垫音的持续感略弱，适度增加现有表达控制值可增强其可听存在。"}]}
+END_RECOMMENDATIONS_JSON"""
+        audit = music_review.audit_model_recommendations(body, context)
+        self.assertEqual(audit["status"], "rejected")
+        self.assertTrue(any("current_value" in item or "CC11" in item
+                            for item in audit["structured_recommendation_errors"]))
+
+    def test_missing_structured_block_fails_closed_and_f16_is_not_a_pitch(self) -> None:
+        audit = music_review.audit_model_recommendations("F16 audio tower; 建议提高钢琴力度。", self.make_context())
+        self.assertEqual(audit["status"], "rejected")
+        self.assertEqual(audit["out_of_scale_tokens"], [])
+        self.assertTrue(any("结构化建议" in item for item in audit["warnings"]))
 
 
 if __name__ == "__main__":

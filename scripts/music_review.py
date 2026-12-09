@@ -57,7 +57,97 @@ MIN_MODEL_BYTES = {
 }
 CPU_THREADS = 4
 
-PROMPT = "You are a critical listening analyst for music rendered from a verified MIDI arrangement. Your task is to compare the audible result with the supplied source facts, then recommend only small, valid, directly actionable MMD edits.\n\nTHIS IS NOT A LIVE RECORDING.\nThe audio is a FluidSynth render of the current MIDI file using the FluidR3 GM SoundFont. The model receives a 16 kHz mono downmix. There was no live performer, microphone, preamplifier, acoustic recording room, piano pedal, or live performance technique.\n\nSOURCE FACTS ARE AUTHORITATIVE.\nThe context appended below is extracted from the exact MIDI and MMD used for this render. It includes:\n- Exact active tracks and note counts.\n- The GM sound assigned to each track.\n- The bars and sections in which each track actually has notes.\n- Pitch range, note velocity range and controller ranges.\n- The composition's declared role for each section.\n- The validated allowed pitch classes.\n\nThe source facts describe what was encoded. The audio alone determines what is perceptually prominent or masked. Do not confuse those two kinds of evidence.\n\nNON-NEGOTIABLE SOURCE CONSTRAINTS\n1. The only allowed pitch classes are D, E, F#, A and B. Every pitched track has already passed this validation. Do not propose G, G#, C#, F, C, or any other pitch class. Do not invent chord names or passing notes. If you propose adding or changing notes, spell out their pitch classes and confirm they all belong to D, E, F#, A, B. When unsure, suggest a non-pitch change such as relative velocity or CC11 instead.\n2. Do not propose delaying, removing or adding a track unless you first compare the proposal with that track's verified bar range and section note counts. Never say a part enters at a time that contradicts the supplied schedule.\n3. Do not alter the declared role of a section merely because a different instrument sounds louder. Instead, compare intended lead role with perceived foreground: for example, if the piano dominates while cello is the intended Theme A lead, report this as a possible balance/masking mismatch.\n4. Existing source material is not a request to add more notes. Do not add a chord, arpeggio or flourish just to make the ending feel more conclusive. The ending's intended thinning and decay are part of the arrangement; recommend changing them only when a clear audible defect supports it.\n5. Every recommendation must target an existing track and a specific existing section. If the context gives no evidence for a change, do not recommend it.\n\nWHAT YOU MAY RECOMMEND\nLimit proposals to modest edits available in MMD: relative note velocity, CC11 expression, note duration, note density, register, voicing using only allowed pitches, or a small number of event-timing changes. Avoid recommending new instruments or an orchestration rewrite. Do not invent current controller values; use the verified values in the context or express a small relative adjustment.\n\nLISTENING METHOD AND CLAIMS\n- Compare the perceived foreground and background with the declared section roles and the verified note activity. Explicitly report meaningful mismatches.\n- Distinguish clearly audible, audible but weak, masked/mixed, and not reliably identifiable. A source track can exist without being individually audible.\n- Describe attack, sustain, register, rhythmic activity, density, balance, and transitions in audible terms.\n- The mono input provides no evidence about stereo placement, panning or stereo width.\n- Do not claim to inspect a waveform, spectrogram or score. Do not claim exact pitch, chord, BPM or note facts by ear.\n- Do not recommend microphone placement, preamps, acoustic treatment, piano pedals, live rubato, bowing, breathing or physical playing technique.\n- Do not recommend EQ, compression, reverb plugins or mastering changes; they are not editable source controls in this workflow.\n- Avoid generic praise and unsupported fault claims. Do not force three recommendations.\n- Do not group multiple distinct MMD sections into one vague time span. Use the exact supplied section title and its approximate time range.\n- If the report's audible claim conflicts with source facts, state the mismatch rather than changing the source facts to fit the perception.\n\nOUTPUT LANGUAGE: Simplified Chinese.\n\nOUTPUT FORMAT\n一、整体听感\n两三句话概括实际听到的前景、伴奏、织体密度和段落变化。不要自行补充调性、和弦或演奏方式。\n\n二、源安排与实际听感对照\n逐段检查六个段落。每段写出：\n- 源文件指定的主要角色（来自 MMD 标注）。\n- 实际听到的前景声部或声音层；无法确认时明确写出。\n- 是否存在“预期主奏未能突出”或“伴奏反而占据前景”的差异。\n不能用源文件中的轨道存在性代替听觉证据。\n\n三、最值得尝试的 MMD 修改\n最多两项，按预期改善幅度排序。每项必须写：\n- 精确段落：使用上下文中的段落名和时间范围，不得跨段合并。\n- 听觉证据：描述实际可复听的现象。\n- 源文件核对：指出对应轨道当前确实在哪些小节有音符、音区/力度大致如何。\n- 最小改动：只提出一条具体改动，指定已有轨道和作用范围；不得给出违反音阶或轨道时间表的方案。\n- 预期作用与置信度：说明预期改善什么，以及判断的不确定性。\n\n四、值得保留的部分\n最多两项，给出明确听觉证据。\n\n五、无法可靠判断的内容\n列出单声道、GM 音色相似性、声部遮蔽等限制。\n\n六、建议自检\n逐条确认：\n- 每条建议使用的都是现有轨道。\n- 每条建议位于该轨道实际有音符的小节范围内。\n- 新增或修改的音高全部属于 D、E、F#、A、B；没有提出音高变化时写“未提出音高变化”。\n- 没有出现录音链、真人演奏或物理演奏建议。\n- 没有把源文件意图或轨道统计伪装成实际听觉发现。\n\n没有通过自检的建议必须删除，不能用免责声明保留。"
+PROMPT = """You are a critical listening analyst for a MIDI composition rendered with FluidSynth. Compare what is audible in the supplied audio with the exact source facts. Do not treat a successful build or a plausible description as proof that the arrangement is correct.
+
+INPUT FACTS
+- Audio is a FluidSynth render of the exact MIDI and MMD supplied in the appended context, using FluidR3 GM SoundFont.
+- The model receives a 16 kHz mono downmix. Stereo placement, panning and stereo width cannot be assessed.
+- The context is generated from the matching MIDI, MMD and build report. It contains an explicit section map, a section-by-track note-onset matrix, and editable controller data.
+- The permitted pitch classes are D, E, F#, A and B only.
+
+HARD SOURCE-FACT RULES
+1. The source matrix is authoritative. A track with 0 note onsets in a section has no MIDI notes in that section and cannot be the audible foreground there. Never claim that it plays, leads, sings, sustains or is prominent in that section. A positive count means only that notes exist; it does not prove that the rendered sound is individually identifiable.
+2. Keep musical bars and clock time separate. "Bar 13" is a measure number, not 13 seconds. Use only the clock-time ranges printed in the section map. In this 76 BPM, 4/4 composition, bar 13 begins at about 00:37.895 (displayed as 00:38), not at 00:13. Never convert a bar number into seconds by reading the same number as a timestamp.
+3. Preserve all six section boundaries exactly. Do not merge development and reprise, or move the ending. The last musical section ends at the MMD/MIDI end time. The FLAC may contain a short render tail after the last note; that tail is not a new musical section.
+4. Distinguish MMD intent from hearing. A declared lead role is the composition's intention, not evidence that the instrument is audible. If the intended lead is masked, describe the audible mismatch; do not rewrite the source facts.
+5. The MIDI is the source of exact pitches, bars, velocities and controller events. Do not claim to infer those exact values by ear.
+
+WHAT CAN BE CHANGED IN THIS WORKFLOW
+Only propose these source-level edits:
+- velocity_delta: change existing MIDI note velocities by a small signed integer delta, between -6 and +6, applied only to existing notes in the specified bars;
+- cc11_set: change an existing CC11 expression event to a specified value from 1 to 127, with the current value verified at that exact bar.
+CC11 is expression/volume control. It does not change a sound's harmonic spectrum, patch timbre, filter cutoff, release time or reverb.
+Do not recommend legato, bowing, pedal use, performance technique, EQ, filtering, compression, reverb, mastering, panning, stereo placement, patch replacement, high-frequency/harmonic changes, new instruments, new notes, new chords, arpeggios, register changes, note-density changes or track-entry changes. These are outside this review's approved edit contract.
+Do not use p/mp/f dynamic labels as if they were encoded in the source. Use numeric MIDI velocity values only.
+If the audio does not provide specific audible evidence for a valid edit, return an empty recommendations array. An empty array is better than an invented or speculative edit.
+Never invent current values. Select only an existing track, section and bar range in the supplied context. A proposed edit outside the track's note activity or without the required existing CC11 event is invalid.
+
+LISTENING ANALYSIS
+- Describe actual foreground, background, register, attack, sustain, rhythmic activity, density, masking and transitions.
+- For each section, state the MMD-declared role, then describe what is actually audible. Mark uncertain sources as "not reliably identifiable".
+- Do not infer audibility from the track list or role labels.
+- Do not claim to have inspected a score, waveform, spectrogram or separate stem. Do not make exact pitch/chord/BPM claims by ear.
+- Avoid generic praise, unsupported defect claims and forced recommendations.
+- For each named section, use its exact section title and its printed time range. Never substitute bar numbers for seconds.
+- Do not mention a track as audible in a section when its matrix count is zero.
+
+OUTPUT LANGUAGE: Simplified Chinese.
+
+OUTPUT SECTIONS
+一、整体听感
+Use two or three sentences. Describe only what is audible.
+
+二、六段源安排与听感对照
+Write exactly six separate subsections, in the same order as the section map. For each, include:
+- exact section name, clock-time range and bar range;
+- declared role;
+- tracks with zero note onsets (state that they have no source notes in this section);
+- audible foreground/background if identifiable, otherwise state the uncertainty;
+- any intended-lead versus perceived-foreground mismatch.
+Do not merge sections.
+
+三、可执行修改结论
+Do not write free-form edit instructions here. State only whether the structured recommendations below contain any candidate edits. The machine-readable recommendations block is the sole authority for proposed edits.
+
+四、值得保留的部分
+At most two items, each supported by a specific audible observation.
+
+五、无法可靠判断的内容
+State relevant limits, especially mono downmix, GM timbre similarity and masking.
+
+MACHINE-READABLE EDIT CONTRACT
+At the very end, output exactly one block in this form, with valid JSON between the two marker lines and no Markdown code fence:
+BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[]}
+END_RECOMMENDATIONS_JSON
+
+The recommendations array may contain zero, one or two objects. Each object must use exactly this schema:
+{
+  "section_id": "S2",
+  "track_id": "cello",
+  "start_bar": 5,
+  "end_bar": 12,
+  "parameter": "velocity_delta",
+  "delta": 2,
+  "audible_evidence": "A concise, concrete observation from the audio."
+}
+For parameter "velocity_delta", delta must be an integer from -6 to +6 excluding zero. The bar range must be inside the named section and overlap existing notes on that track.
+For parameter "cc11_set", use this schema instead:
+{
+  "section_id": "S6",
+  "track_id": "warm_synth_pad",
+  "start_bar": 41,
+  "end_bar": 41,
+  "parameter": "cc11_set",
+  "bar": 41,
+  "current_value": 36,
+  "value": 40,
+  "audible_evidence": "A concise, concrete observation from the audio."
+}
+A cc11_set edit is valid only when the exact track already has a CC11 event in that bar and current_value exactly matches the source context. The new value may differ by at most 8.
+Never add extra keys. Do not include proposed pitches or chord names. If uncertain, output {"recommendations":[]}.
+
+Do not write a self-check claiming that your own suggestions passed. The external source audit, not the model, decides whether any candidate is valid."""
 
 GM_PROGRAM_NAMES = {
     0: "Acoustic Grand Piano",
@@ -146,12 +236,35 @@ def read_midi_track_profiles(
         for section in sections:
             start_tick = int(round(float(section["start_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
             end_tick = int(round(float(section["end_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
-            count = sum(1 for item in notes if start_tick <= item[0] < end_tick)
+            section_notes = [item for item in notes if start_tick <= item[0] < end_tick]
+            velocities_in_section = sorted(item[3] for item in section_notes)
             section_counts.append({
+                "section_id": section.get("id"),
                 "label": section["label"],
                 "time_range": section["time_range"],
-                "note_count": count,
+                "note_count": len(section_notes),
+                "velocity_min": min(velocities_in_section) if velocities_in_section else None,
+                "velocity_median": round(statistics.median(velocities_in_section), 1) if velocities_in_section else None,
+                "velocity_max": max(velocities_in_section) if velocities_in_section else None,
             })
+
+        bar_velocities: dict[int, list[int]] = {}
+        for start_tick, _, _, velocity in notes:
+            bar_number = start_tick // ticks_per_bar + 1
+            bar_velocities.setdefault(bar_number, []).append(velocity)
+        velocity_by_bar = {
+            str(bar): {
+                "note_count": len(values),
+                "min": min(values),
+                "max": max(values),
+                "median": round(statistics.median(values), 1),
+            }
+            for bar, values in sorted(bar_velocities.items())
+        }
+        cc11_events = [
+            {"bar": tick // ticks_per_bar + 1, "tick": tick, "value": value}
+            for tick, value in sorted(controllers[11])
+        ]
 
         expected_notes = int(track_report.get("notes", len(notes)))
         if expected_notes != len(notes):
@@ -188,6 +301,11 @@ def read_midi_track_profiles(
             ),
             "start_bar": int(first_bar),
             "end_bar": int(last_bar),
+            "first_note_seconds": round(first_tick / ticks_per_beat * 60.0 / tempo_bpm, 3),
+            "last_note_end_seconds": round(last_tick / ticks_per_beat * 60.0 / tempo_bpm, 3),
+            "notes_by_bar": {str(bar): data["note_count"] for bar, data in velocity_by_bar.items()},
+            "velocity_by_bar": velocity_by_bar,
+            "cc11_events": cc11_events,
             "cc7_range": (
                 [min(value for _, value in controllers[7]), max(value for _, value in controllers[7])]
                 if controllers[7] else None
@@ -312,9 +430,11 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
             end_seconds = float(midi_duration or marker["start_seconds"])
             end_bar = int((midi_duration or marker["start_seconds"]) * tempo / (60.0 * signature_top)) + 1
         section = {
+            "id": f"S{index + 1}",
             "label": marker["label"],
             "bar": int(marker["bar"]),
             "end_bar_exclusive": end_bar,
+            "end_bar": max(int(marker["bar"]), end_bar - 1),
             "start_seconds": round(marker["start_seconds"], 3),
             "end_seconds": round(max(marker["start_seconds"], end_seconds), 3),
             "time_range": (
@@ -363,21 +483,44 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         )
 
     if context["sections"]:
-        prompt_lines.append("- MMD section timeline and declared roles (declared intent, not proof of what is audible):")
+        prompt_lines.append("SECTION MAP — CLOCK TIME AND MUSICAL BARS ARE DIFFERENT UNITS:")
+        prompt_lines.append("Use only the printed clock-time range. Never read a bar number as a number of seconds.")
         for section in context["sections"]:
             intent = section.get("declared_intent") or "No role annotation"
             prompt_lines.append(
-                f"  • {section['time_range']} {section['label']} "
-                f"(bars {section['bar']}–{section['end_bar_exclusive'] - 1}): {intent}"
+                f"  • {section['id']} | {section['label']} | bars {section['bar']}–{section['end_bar']} "
+                f"| clock {section['time_range']} "
+                f"| exact {section['start_seconds']:.3f}–{section['end_seconds']:.3f}s "
+                f"| declared role: {intent}"
             )
+        prompt_lines.append(
+            "UNIT CHECK: bar 13 begins at 37.895 seconds (displayed 00:38), not at 13 seconds. "
+            "Bar numbers are score positions only."
+        )
     else:
         prompt_lines.append("- No reliable MMD section timeline was available for this run.")
 
     if context["tracks"]:
-        prompt_lines.append("- Exact track activity from the generated MIDI (section counts are note onsets):")
+        prompt_lines.append("SECTION-BY-TRACK NOTE-ONSET MATRIX (all values are exact MIDI counts; 0 means no notes can sound from that track in that section):")
+        header = "section | " + " | ".join(track["name"] for track in context["tracks"])
+        prompt_lines.append("  " + header)
+        for section in context["sections"]:
+            cells = []
+            for track in context["tracks"]:
+                profile_item = next(
+                    (item for item in track["notes_by_section"] if item.get("section_id") == section.get("id")),
+                    None,
+                )
+                cells.append(str(profile_item["note_count"] if profile_item else 0))
+            prompt_lines.append(
+                "  " + section["id"] + " " + section["label"] + " (" + section["time_range"] + ") | "
+                + " | ".join(cells)
+            )
+        prompt_lines.append("TRACK PROFILES AND EDITABLE SOURCE DATA:")
         for track in context["tracks"]:
             counts = "; ".join(
-                f"{item['label']}: {item['note_count']} notes"
+                f"{item['section_id']} {item['label']}: {item['note_count']} notes "
+                f"(velocity {item['velocity_min']}/{item['velocity_median']}/{item['velocity_max']})"
                 for item in track["notes_by_section"]
             )
             cc7 = (
@@ -388,21 +531,27 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
                 f"{track['cc11_range'][0]}–{track['cc11_range'][1]}"
                 if track["cc11_range"] else "not specified"
             )
+            cc11_by_bar = ", ".join(
+                f"bar {item['bar']}={item['value']}" for item in track["cc11_events"]
+            ) or "none"
             prompt_lines.append(
                 f"  • {track['name']}: {track['note_count']} notes; "
                 f"GM {track['gm_program_zero_based']} {track['gm_patch']}; "
                 f"active bars {track['start_bar']}–{track['end_bar']}; "
+                f"first note {track['first_note_seconds']:.3f}s; last note ends {track['last_note_end_seconds']:.3f}s; "
                 f"pitch {track['pitch_min']}–{track['pitch_max']}; "
                 f"velocity min/median/max {track['velocity_min']}/{track['velocity_median']}/{track['velocity_max']}; "
-                f"CC7 range {cc7}; CC11 range {cc11}; {counts}."
+                f"CC7 range {cc7}; CC11 range {cc11}; CC11 events by bar: {cc11_by_bar}; "
+                f"section notes: {counts}."
             )
     else:
         prompt_lines.append("- No reliable MIDI track profile could be generated.")
 
     prompt_lines.extend([
-        "- Treat all MIDI profiles and section roles as source facts. Judge audibility only from the audio.",
-        "- Never suggest an entry/exit change that contradicts the verified active bars.",
-        "- The pitch whitelist is absolute: D, E, F#, A, B only. Never suggest or name an out-of-set pitch/chord.",
+        "- Every bar/time mapping and every zero/nonzero track count above is authoritative.",
+        "- A zero in the section-by-track matrix means no MIDI notes exist for that instrument in that section.",
+        "- Only velocity_delta and cc11_set are valid edit parameters; any other operation is out of scope.",
+        "- The pitch whitelist is absolute: D, E, F#, A, B only. The edit contract does not permit note additions or pitch changes.",
     ])
     return context, "\n".join(prompt_lines)
 
@@ -427,12 +576,57 @@ def append_summary(markdown: str) -> None:
             stream.write(markdown.rstrip() + "\n")
 
 PITCH_OR_CHORD_TOKEN = re.compile(
-    r"(?<![A-Za-z0-9])([A-G](?:#|b)?(?:maj7|m7b5|m7|m|dim7|dim|aug|sus\d*|add\d*)?\d*(?:/[A-G](?:#|b)?)?)(?![A-Za-z0-9])"
+    r"(?<![A-Za-z0-9])([A-G](?:#|b)?(?:maj7|m7b5|m7|m|dim7|dim|aug|sus\d*|add\d*)?(?:[0-8])?(?:/[A-G](?:#|b)?)?)(?![A-Za-z0-9])"
 )
+
+TRACK_ALIASES = {
+    "piano": ("钢琴", "piano"),
+    "cello": ("大提琴", "cello"),
+    "violin": ("小提琴", "violin"),
+    "string_ensemble": ("弦乐群", "弦乐合奏", "string ensemble", "string_ensemble"),
+    "warm_synth_pad": ("暖垫", "合成器垫音", "合成器铺底", "warm pad", "warm_synth_pad"),
+    "electric_piano": ("电钢琴", "electric piano", "electric_piano"),
+}
+
+def _normalise_audit_text(value: str) -> str:
+    return re.sub(r"[\s　|｜:：,，.。()（）\[\]【】]", "", str(value)).lower()
+
+
+def _section_aliases(section: dict[str, Any]) -> list[str]:
+    label = str(section.get("label", ""))
+    first = re.split(r"[｜|]", label, maxsplit=1)[0].strip()
+    aliases = [first]
+    if first.startswith("主题"):
+        aliases.append(first.replace(" ", ""))
+    return [value for value in aliases if value]
+
+
+def _clock_time_to_seconds(value: str) -> float:
+    minute, second = value.split(":", 1)
+    return int(minute) * 60 + int(second)
+
+
+def _recommendation_payload(body: str) -> tuple[dict[str, Any] | None, str | None]:
+    match = re.search(
+        r"BEGIN_RECOMMENDATIONS_JSON\s*(\{.*?\})\s*END_RECOMMENDATIONS_JSON",
+        body,
+        flags=re.DOTALL,
+    )
+    if not match:
+        return None, "缺少 BEGIN_RECOMMENDATIONS_JSON / END_RECOMMENDATIONS_JSON 结构化建议块。"
+    try:
+        payload = json.loads(match.group(1))
+    except json.JSONDecodeError as exc:
+        return None, "结构化建议 JSON 无法解析：" + str(exc)
+    if not isinstance(payload, dict) or not isinstance(payload.get("recommendations"), list):
+        return None, "结构化建议必须是包含 recommendations 数组的 JSON 对象。"
+    if len(payload["recommendations"]) > 2:
+        return None, "结构化建议超过两项上限。"
+    return payload, None
 
 
 def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str, Any]:
-    """Flag obvious violations; this is a guardrail, not a semantic proof."""
+    """Fail closed unless source claims and machine-readable edit candidates pass deterministic checks."""
     allowed = {"D", "E", "F#", "A", "B"}
     out_of_scale: set[str] = set()
     for match in PITCH_OR_CHORD_TOKEN.finditer(body):
@@ -448,20 +642,30 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
     )
     out_of_scope = sorted({term for term in live_terms if term.lower() in body.lower()})
 
+    unsupported_edit_terms = (
+        "legato", "高频泛音", "泛音", "滤波", "均衡器", "混响",
+        "reverb", "panning", "声像", "压缩", "mastering", "音色",
+    )
+    recommendation_text = body
+    section_three = re.search(r"三、(?:可执行修改结论|最值得尝试的 MMD 修改)(.*?)(?:四、|MACHINE-READABLE EDIT CONTRACT|BEGIN_RECOMMENDATIONS_JSON)", body, re.DOTALL)
+    if section_three:
+        recommendation_text = section_three.group(1)
+    unsupported = sorted({
+        term for term in unsupported_edit_terms
+        if term.lower() in recommendation_text.lower()
+        and (term.lower() == "legato" or re.search(
+            r"(?:调整|降低|提高|增强|削减|改变|优化|延长|缩短)[^\n]{0,20}" + re.escape(term),
+            recommendation_text,
+            flags=re.IGNORECASE,
+        ))
+    })
+
     schedule_terms = ("推迟", "延迟", "提前", "后移", "移除", "删除", "移到", "移至", "改到", "进入时间", "才进入", "之后进入", "再进入", "延后")
-    track_aliases = {
-        "piano": ("钢琴", "piano"),
-        "cello": ("大提琴", "cello"),
-        "violin": ("小提琴", "violin"),
-        "string_ensemble": ("弦乐群", "弦乐合奏", "string ensemble", "string_ensemble"),
-        "warm_synth_pad": ("暖垫", "合成器铺底", "warm pad", "warm_synth_pad"),
-        "electric_piano": ("电钢琴", "electric piano", "electric_piano"),
-    }
     schedule_change_lines = []
     for line in body.splitlines():
         if any(term in line for term in schedule_terms):
             mentioned_tracks = [
-                track for track, aliases in track_aliases.items()
+                track for track, aliases in TRACK_ALIASES.items()
                 if any(alias.lower() in line.lower() for alias in aliases)
             ]
             if mentioned_tracks:
@@ -470,29 +674,262 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                     "tracks_to_check": mentioned_tracks,
                 })
 
-    warnings = []
+    sections = context.get("sections", []) if isinstance(context, dict) else []
+    tracks = context.get("tracks", []) if isinstance(context, dict) else []
+    section_by_id = {str(section.get("id")): section for section in sections if section.get("id")}
+    track_by_name = {str(track.get("name")): track for track in tracks}
+    section_conflicts: list[dict[str, Any]] = []
+    time_range_mismatches: list[dict[str, Any]] = []
+    bar_range_mismatches: list[dict[str, Any]] = []
+    track_time_conflicts: list[dict[str, Any]] = []
+
+    for line_number, line in enumerate(body.splitlines(), start=1):
+        normal_line = _normalise_audit_text(line)
+        mentioned_sections = [
+            section for section in sections
+            if any(_normalise_audit_text(alias) in normal_line for alias in _section_aliases(section))
+        ]
+        mentioned_tracks = [
+            track for track in tracks
+            if any(
+                _normalise_audit_text(alias) in normal_line
+                for alias in TRACK_ALIASES.get(str(track.get("name")), (str(track.get("name")),))
+            )
+        ]
+
+        if len(mentioned_sections) == 1:
+            section = mentioned_sections[0]
+            time_ranges = re.findall(
+                r"(?<!\d)(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})(?!\d)",
+                line,
+            )
+            for start_text, end_text in time_ranges:
+                claimed_start = _clock_time_to_seconds(start_text)
+                claimed_end = _clock_time_to_seconds(end_text)
+                expected_start = float(section.get("start_seconds", claimed_start))
+                expected_end = float(section.get("end_seconds", claimed_end))
+                if abs(claimed_start - expected_start) > 1.1 or abs(claimed_end - expected_end) > 1.1:
+                    time_range_mismatches.append({
+                        "line_number": line_number,
+                        "section_id": section.get("id"),
+                        "section": section.get("label"),
+                        "claimed": start_text + "–" + end_text,
+                        "expected": section.get("time_range"),
+                    })
+            bar_ranges = re.findall(r"(?<!\d)(\d+)\s*[–—-]\s*(\d+)\s*小节", line)
+            for start_text, end_text in bar_ranges:
+                claimed_start = int(start_text)
+                claimed_end = int(end_text)
+                expected_start = int(section.get("bar", claimed_start))
+                expected_end = int(section.get("end_bar", section.get("end_bar_exclusive", claimed_end + 1) - 1))
+                if claimed_start < expected_start or claimed_end > expected_end:
+                    bar_range_mismatches.append({
+                        "line_number": line_number,
+                        "section_id": section.get("id"),
+                        "section": section.get("label"),
+                        "claimed": [claimed_start, claimed_end],
+                        "allowed": [expected_start, expected_end],
+                    })
+
+        for track in mentioned_tracks:
+            track_name = str(track.get("name"))
+            for section in mentioned_sections:
+                section_id = str(section.get("id"))
+                track_section = next(
+                    (
+                        item for item in track.get("notes_by_section", [])
+                        if str(item.get("section_id")) == section_id
+                    ),
+                    None,
+                )
+                count = int(track_section.get("note_count", 0)) if track_section else 0
+                if count == 0:
+                    positive_claim = re.search(
+                        r"突出|主导|接管|接续|演奏|出现|可辨|听到|听见|旋律|主奏|承担|形成|持续|响起|前景|作为",
+                        line,
+                    )
+                    negative_claim = re.search(
+                        r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符",
+                        line,
+                    )
+                    if positive_claim and not negative_claim:
+                        section_conflicts.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "track": track_name,
+                            "source_note_count": 0,
+                            "line": line.strip(),
+                        })
+
+            if re.search(r"进入|接续|开始|出现|加入|接管|接手|起奏|响起", line):
+                time_mentions = []
+                time_mentions.extend(
+                    float(value) for value in re.findall(r"(?<!\d)(\d+(?:\.\d+)?)\s*秒", line)
+                )
+                time_mentions.extend(
+                    _clock_time_to_seconds(value)
+                    for value in re.findall(r"(?<!\d)(\d{1,2}:\d{2})(?!\d)", line)
+                )
+                first_note = track.get("first_note_seconds")
+                last_note = track.get("last_note_end_seconds")
+                if first_note is not None and last_note is not None:
+                    for claimed_time in time_mentions:
+                        if claimed_time < float(first_note) - 1.1 or claimed_time > float(last_note) + 1.1:
+                            track_time_conflicts.append({
+                                "line_number": line_number,
+                                "track": track_name,
+                                "claimed_seconds": claimed_time,
+                                "source_activity_seconds": [float(first_note), float(last_note)],
+                                "line": line.strip(),
+                            })
+
+    payload, payload_error = _recommendation_payload(body)
+    structured_errors: list[str] = []
+    validated_recommendations: list[dict[str, Any]] = []
+    if payload_error:
+        structured_errors.append(payload_error)
+    else:
+        for index, recommendation in enumerate(payload["recommendations"], start=1):
+            prefix = f"第 {index} 项建议："
+            if not isinstance(recommendation, dict):
+                structured_errors.append(prefix + "必须是 JSON 对象。")
+                continue
+            section_id = str(recommendation.get("section_id", ""))
+            track_id = str(recommendation.get("track_id", ""))
+            section = section_by_id.get(section_id)
+            track = track_by_name.get(track_id)
+            if section is None:
+                structured_errors.append(prefix + "section_id 不存在：" + section_id)
+                continue
+            if track is None:
+                structured_errors.append(prefix + "track_id 不存在：" + track_id)
+                continue
+            try:
+                start_bar = int(recommendation["start_bar"])
+                end_bar = int(recommendation["end_bar"])
+            except (KeyError, TypeError, ValueError):
+                structured_errors.append(prefix + "必须提供整数 start_bar 和 end_bar。")
+                continue
+            section_start = int(section["bar"])
+            section_end = int(section.get("end_bar", section["end_bar_exclusive"] - 1))
+            if start_bar < section_start or end_bar > section_end or start_bar > end_bar:
+                structured_errors.append(
+                    prefix + f"小节范围 {start_bar}–{end_bar} 超出段落边界 {section_start}–{section_end}。"
+                )
+                continue
+            notes_by_bar = {
+                int(bar): int(count) for bar, count in track.get("notes_by_bar", {}).items()
+            }
+            scoped_note_count = sum(
+                count for bar, count in notes_by_bar.items() if start_bar <= bar <= end_bar
+            )
+            if scoped_note_count <= 0:
+                structured_errors.append(prefix + "指定范围内该轨道没有 MIDI 音符。")
+                continue
+            parameter = recommendation.get("parameter")
+            evidence = str(recommendation.get("audible_evidence", "")).strip()
+            if len(evidence) < 12:
+                structured_errors.append(prefix + "audible_evidence 过短或缺失。")
+                continue
+
+            if parameter == "velocity_delta":
+                delta = recommendation.get("delta")
+                if isinstance(delta, bool) or not isinstance(delta, (int, float)):
+                    structured_errors.append(prefix + "velocity_delta 必须提供数值 delta。")
+                    continue
+                if not float(delta).is_integer() or not 1 <= abs(int(delta)) <= 6:
+                    structured_errors.append(prefix + "velocity_delta 必须是 -6 至 +6 之间的非零整数。")
+                    continue
+                scoped_velocity = [
+                    item for bar, item in track.get("velocity_by_bar", {}).items()
+                    if start_bar <= int(bar) <= end_bar
+                ]
+                if not scoped_velocity:
+                    structured_errors.append(prefix + "缺少指定小节的 velocity 源数据。")
+                    continue
+                minimum = min(int(item["min"]) for item in scoped_velocity)
+                maximum = max(int(item["max"]) for item in scoped_velocity)
+                if minimum + int(delta) < 1 or maximum + int(delta) > 127:
+                    structured_errors.append(prefix + "力度改动会使 MIDI velocity 超出 1–127。")
+                    continue
+            elif parameter == "cc11_set":
+                bar = recommendation.get("bar")
+                current_value = recommendation.get("current_value")
+                new_value = recommendation.get("value")
+                if isinstance(bar, bool) or not isinstance(bar, int) or not start_bar <= bar <= end_bar:
+                    structured_errors.append(prefix + "cc11_set 必须提供范围内的整数 bar。")
+                    continue
+                if any(isinstance(v, bool) or not isinstance(v, int) for v in (current_value, new_value)):
+                    structured_errors.append(prefix + "cc11_set 的 current_value/value 必须是整数。")
+                    continue
+                if not (1 <= current_value <= 127 and 1 <= new_value <= 127):
+                    structured_errors.append(prefix + "CC11 数值必须位于 1–127。")
+                    continue
+                if abs(new_value - current_value) > 8 or new_value == current_value:
+                    structured_errors.append(prefix + "CC11 单次改动必须为 1–8。")
+                    continue
+                existing_values = [
+                    int(item["value"]) for item in track.get("cc11_events", [])
+                    if int(item["bar"]) == bar
+                ]
+                if current_value not in existing_values:
+                    structured_errors.append(
+                        prefix + f"bar {bar} 没有匹配 current_value={current_value} 的既有 CC11 事件。"
+                    )
+                    continue
+            else:
+                structured_errors.append(prefix + "只允许 velocity_delta 或 cc11_set。")
+                continue
+
+            validated_recommendations.append(dict(recommendation))
+
+    warnings: list[str] = []
     if out_of_scale:
-        warnings.append(
-            "听音建议出现未经允许的音高或和弦标记：" + ", ".join(sorted(out_of_scale))
-        )
+        warnings.append("听音文本出现未经允许的音高或和弦标记：" + ", ".join(sorted(out_of_scale)))
     if out_of_scope:
-        warnings.append(
-            "听音建议涉及本仓库不可编辑的现场录音或演奏环节：" + ", ".join(out_of_scope)
-        )
+        warnings.append("听音文本涉及本仓库不可编辑的现场录音或演奏环节：" + ", ".join(out_of_scope))
+    if unsupported:
+        warnings.append("建议区出现超出 MMD 修改契约的演奏/音色/效果器操作：" + ", ".join(unsupported))
     if schedule_change_lines:
-        warnings.append(
-            "听音建议涉及轨道进入/退出时间调整，必须先与实际 MIDI 小节范围核对。"
-        )
+        warnings.append("听音文本涉及轨道进入/退出时间调整，超出本轮允许的编辑契约。")
+    if section_conflicts:
+        warnings.append("段落与轨道事实冲突：模型把该段落音符数为 0 的轨道描述成实际演奏或前景声部。")
+    if time_range_mismatches:
+        warnings.append("段落时码错误：模型给出的段落时间范围与 MMD marker 时间线不一致。")
+    if bar_range_mismatches:
+        warnings.append("段落小节范围错误：模型把段落或建议范围扩展到实际 marker 边界之外。")
+    if track_time_conflicts:
+        warnings.append("轨道进入时间错误：模型声称轨道在没有 MIDI 音符的时刻开始或接续。")
+    if structured_errors:
+        warnings.extend(structured_errors)
+
+    global_failure = bool(warnings)
+    approved = validated_recommendations if not global_failure else []
+    if global_failure:
+        audit_status = "rejected"
+    elif approved:
+        audit_status = "passed"
+    else:
+        audit_status = "no_recommendations"
 
     return {
         "allowed_pitch_classes": ["D", "E", "F#", "A", "B"],
         "out_of_scale_tokens": sorted(out_of_scale),
         "out_of_workflow_terms": out_of_scope,
+        "unsupported_edit_terms": unsupported,
         "track_schedule_change_mentions": schedule_change_lines,
+        "source_section_track_conflicts": section_conflicts,
+        "section_time_range_mismatches": time_range_mismatches,
+        "section_bar_range_mismatches": bar_range_mismatches,
+        "track_entry_time_conflicts": track_time_conflicts,
+        "structured_recommendation_errors": structured_errors,
+        "validated_recommendations": validated_recommendations,
+        "approved_recommendations": approved,
+        "status": audit_status,
         "warnings": warnings,
-        "scope": "Heuristic text scan only; it does not prove that the remaining recommendations are musically valid.",
+        "scope": "Deterministic source checks gate structured edit candidates; audio audibility and musical value still require listening review.",
     }
-
 
 
 def persist(review: dict[str, Any], body: str = "") -> None:
@@ -529,11 +966,26 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     audit = review.get("recommendation_audit", {})
     warnings = audit.get("warnings", [])
     lines.extend(["", "## 建议约束扫描", ""])
-    if warnings:
-        lines.append("**发现需要人工复核的事项；相关建议不要直接用于修改 MMD：**")
-        lines.extend("- " + item for item in warnings)
+    if audit.get("status") == "passed":
+        lines.append("**结构化候选修改已通过源文件范围审计。** 通过审计不等于音乐性必然改善，仍需进行 A/B 渲染比较。")
+        lines.extend("- " + json.dumps(item, ensure_ascii=False) for item in audit.get("approved_recommendations", []))
+    elif audit.get("status") == "no_recommendations":
+        lines.append("模型没有提出达到结构化契约的修改建议；本轮保留编曲，不为制造改动而改动。")
     else:
-        lines.append("未发现明确的超出音阶或工作流范围的词项；这只是规则扫描，不代表建议已经通过音乐性验证。")
+        lines.append("**本轮听音结果未通过源事实/修改契约审计；所有候选修改均不可直接应用。**")
+        lines.extend("- " + item for item in warnings)
+        for key, title in (
+            ("source_section_track_conflicts", "段落/轨道冲突"),
+            ("section_time_range_mismatches", "段落时间范围冲突"),
+            ("section_bar_range_mismatches", "段落小节范围冲突"),
+            ("track_entry_time_conflicts", "轨道进入时间冲突"),
+            ("structured_recommendation_errors", "结构化建议问题"),
+        ):
+            items = audit.get(key, [])
+            if items:
+                lines.append("")
+                lines.append("**" + title + "：**")
+                lines.extend("- " + json.dumps(item, ensure_ascii=False) for item in items)
     lines.extend([
         "",
         "## 结果解释",
@@ -696,7 +1148,7 @@ def main() -> int:
             "cpu_threads_requested": CPU_THREADS,
             "prompt_language": "English",
             "report_language": "Simplified Chinese",
-            "review_profile": "MIDI-render-aware source-audited diagnosis v3",
+            "review_profile": "MIDI-render-aware section-matrix diagnosis v4",
             "archive_sha256_expected": os.environ.get(
                 "MOSS_HOT_STEP_ARCHIVE_SHA256", HOT_STEP_CPU_SHA256
             ),
@@ -830,8 +1282,8 @@ def main() -> int:
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
             context_data, context_prompt = build_verified_composition_context(duration)
             review["verified_composition_context"] = context_data
-            review["runtime"]["review_profile"] = "MIDI-render-aware source-audited diagnosis v3"
-            review["runtime"]["prompt_version"] = 3
+            review["runtime"]["review_profile"] = "MIDI-render-aware section-matrix diagnosis v4"
+            review["runtime"]["prompt_version"] = 4
             prompt_text = PROMPT + "\n\n" + context_prompt + "\n"
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
@@ -942,7 +1394,7 @@ def main() -> int:
             review["result_file"] = "music_review.md"
             review["inference"] = {
                 "max_seconds": max_seconds,
-                "max_tokens": 1400,
+                "max_tokens": 1800,
                 "temperature": 0.0,
                 "seed": 20261209,
                 "language_model": review["language_model_quantization"],
