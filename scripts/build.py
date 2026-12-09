@@ -169,7 +169,7 @@ def main() -> int:
         "steps": recorder.steps,
     }
 
-    compile_ok = false
+    compile_ok = False
     try:
         # Never let an output from an earlier run masquerade as this run's result.
         for generated in (MIDI, WAV, FLAC):
@@ -307,7 +307,12 @@ def main() -> int:
         "FLAC encoding",
     }
     successful = {step["name"] for step in recorder.steps if step["status"] == "success"}
-    report["status"] = "success" if required.issubset(successful) and FLAC.is_file() else "partial_failure"
+    has_failures = any(step["status"] == "failed" for step in recorder.steps)
+    report["status"] = (
+        "success"
+        if required.issubset(successful) and not has_failures and FLAC.is_file()
+        else "partial_failure"
+    )
     report["steps"] = recorder.steps
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     LOG.write_text("\n\n".join(recorder.log_lines) + "\n", encoding="utf-8")
