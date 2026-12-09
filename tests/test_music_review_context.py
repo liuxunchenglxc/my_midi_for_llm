@@ -158,16 +158,22 @@ class ReviewAuditV4Tests(unittest.TestCase):
              "time_range": "02:06–02:32"},
         ]
         def track(name: str, s2: int, s3: int, first: float, last: float) -> dict:
-            by_bar = {"5": 3, "6": 3, "13": 3, "14": 3, "41": 2}
+            by_bar = {}
+            if s2:
+                by_bar.update({"5": 3, "6": 3})
+            if s3:
+                by_bar.update({"13": 3, "14": 3})
+            by_bar["41"] = 2
             vel = {bar: {"note_count": count, "min": 30, "max": 50, "median": 40}
                    for bar, count in by_bar.items()}
-            overlap_s3 = 1 if name == "cello" and s3 == 0 else s3
-            carry_s3 = 1 if name == "cello" and s3 == 0 else 0
+            carry_s2 = 1 if name == "piano" and s2 else 0
+            carry_s3 = 1 if name == "piano" and s3 else 0
+            carry_s6 = 1 if name == "piano" else 0
             return {
                 "name": name, "notes_by_section": [
-                    {"section_id": "S2", "note_count": s2, "note_overlap_count": s2, "carry_in_count": 0},
-                    {"section_id": "S3", "note_count": s3, "note_overlap_count": overlap_s3, "carry_in_count": carry_s3},
-                    {"section_id": "S6", "note_count": 2, "note_overlap_count": 2, "carry_in_count": 0},
+                    {"section_id": "S2", "note_count": s2, "note_overlap_count": s2 + carry_s2, "carry_in_count": carry_s2},
+                    {"section_id": "S3", "note_count": s3, "note_overlap_count": s3 + carry_s3, "carry_in_count": carry_s3},
+                    {"section_id": "S6", "note_count": 2, "note_overlap_count": 2 + carry_s6, "carry_in_count": carry_s6},
                 ],
                 "notes_by_bar": by_bar, "velocity_by_bar": vel,
                 "cc11_events": [{"bar": 41, "tick": 38400, "value": 36}],
@@ -187,6 +193,7 @@ class ReviewAuditV4Tests(unittest.TestCase):
         context = self.make_context()
         body = """小提琴在13秒后接续主题。
 主题 A段（00:13–00:38）：小提琴旋律突出，但大提琴退居背景。
+主题 B段（00:38–01:03）：大提琴持续的低音作为内声部。
 发展段（01:03–02:06）：多声部交织。
 尾声段（02:32–02:56）：声音缓缓消散。
 BEGIN_RECOMMENDATIONS_JSON
@@ -267,7 +274,11 @@ BEGIN_RECOMMENDATIONS_JSON
 {"recommendations":[]}
 END_RECOMMENDATIONS_JSON"""
         cello = next(track for track in context["tracks"] if track["name"] == "cello")
+        cello["notes_by_bar"]["12"] = 1
+        cello["velocity_by_bar"]["12"] = {"note_count": 1, "min": 52, "max": 52, "median": 52}
         theme_b = next(item for item in cello["notes_by_section"] if item["section_id"] == "S3")
+        theme_b["note_overlap_count"] = 1
+        theme_b["carry_in_count"] = 1
         self.assertEqual(theme_b["note_count"], 0)
         self.assertEqual(theme_b["note_overlap_count"], 1)
         self.assertEqual(theme_b["carry_in_count"], 1)
