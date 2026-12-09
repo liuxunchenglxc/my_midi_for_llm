@@ -1,0 +1,35 @@
+name: Validate Python review pipeline
+
+on:
+  pull_request:
+    paths:
+      - "scripts/**/*.py"
+      - "tests/**/*.py"
+      - ".github/workflows/validate-review.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/**/*.py"
+      - "tests/**/*.py"
+      - ".github/workflows/validate-review.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Python syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile Python sources
+        run: python -m py_compile scripts/*.py
