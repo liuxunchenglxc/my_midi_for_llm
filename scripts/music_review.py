@@ -100,6 +100,11 @@ def midi_note_name(note: int) -> str:
     return PITCH_CLASS_NAMES[note % 12] + str(note // 12 - 1)
 
 
+def build_model_prompt() -> str:
+    """Return the only prompt sent to MOSS; source context stays outside the model input."""
+    return PROMPT.strip() + "\n"
+
+
 def format_review_time(seconds: float) -> str:
     total = max(0, int(round(seconds)))
     minutes, remainder = divmod(total, 60)
@@ -860,7 +865,7 @@ def main() -> int:
             review["verified_composition_context"] = context_data
             review["runtime"]["review_profile"] = "audio-only listening observation v6"
             review["runtime"]["prompt_version"] = 6
-            prompt_text = PROMPT.strip() + "\n"
+            prompt_text = build_model_prompt()
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
             PROMPT_OUTPUT.write_text(prompt_text, encoding="utf-8")
