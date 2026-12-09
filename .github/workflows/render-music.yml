@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: render-music-${{ github.ref }}
@@ -23,7 +23,6 @@ jobs:
     name: Compile MIDI, render FLAC, FFT and listen
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    continue-on-error: true
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -67,18 +66,27 @@ jobs:
         run: python scripts/music_review.py
         env:
           MOSS_MODELS_DIR: ${{ runner.temp }}/moss-models
-        continue-on-error: true
 
-      - name: Upload FLAC audio file
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: imperial-garden-audio-${{ github.run_number }}.zip
-          path: build/imperial_garden.flac
-          compression-level: 0
-          if-no-files-found: warn
-          retention-days: 30
-        continue-on-error: true
+      - name: Publish FLAC as a raw GitHub Release asset
+        if: always() && hashFiles('build/imperial_garden.flac') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="latest-audio"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" build/imperial_garden.flac --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" build/imperial_garden.flac \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "御苑闲庭 · 最新 FLAC" \
+              --notes "由 main 分支的 Render music 工作流更新。latest-audio 是指向最近一次构建的可移动下载入口。"
+          fi
+          git tag --force "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag" --force
+          echo "## FLAC 原始文件" >> "$GITHUB_STEP_SUMMARY"
+          echo "[下载 imperial_garden.flac](https://github.com/${{ github.repository }}/releases/download/latest-audio/imperial_garden.flac)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload MIDI, listening review and build diagnostics
         if: always()

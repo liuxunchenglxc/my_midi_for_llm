@@ -17,6 +17,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 AUDIO = BUILD / "imperial_garden.flac"
+AUDIO_WAV = BUILD / "music_review_input.wav"
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
 BUILD_REPORT = BUILD / "report.json"
@@ -227,6 +228,8 @@ def audio_duration(path: Path) -> float | None:
 
 def main() -> int:
     BUILD.mkdir(parents=True, exist_ok=True)
+    for stale in (REPORT_JSON, REPORT_MD, AUDIO_WAV, BUILD / "music_review.raw.txt"):
+        stale.unlink(missing_ok=True)
     models_dir = Path(
         os.environ.get(
             "MOSS_MODELS_DIR",
@@ -262,7 +265,50 @@ def main() -> int:
 
             ffmpeg = shutil.which("ffmpeg")
             if not ffmpeg:
-                raise RuntimeError("ffmpeg was not found; MOSS-Music needs it to decode FLAC")
+                raise RuntimeError("ffmpeg was not found; MOSS-Music input preparation requires it")
+
+            # HOT-Step CPP v1.6.0's Linux ace-caption wraps its FFmpeg command in
+            # Windows-style outer quotes. Passing FLAC therefore fails with:
+            #   sh: 1: /usr/bin/ffmpeg -y ...: not found
+            # Feed ace-caption a canonical WAV instead; WAV is read directly and
+            # bypasses that broken CLI transcoding path.
+            log("preparing mono 16 kHz PCM WAV for MOSS-Music")
+            converted = subprocess.run(
+                [
+                    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", str(AUDIO), "-map", "0:a:0", "-vn",
+                    "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+                    str(AUDIO_WAV),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+            if converted.returncode != 0:
+                raise RuntimeError(
+                    "FFmpeg FLAC-to-WAV conversion failed: "
+                    + converted.stderr[-2000:]
+                )
+            if not AUDIO_WAV.is_file() or AUDIO_WAV.stat().st_size <= 44:
+                raise RuntimeError("FFmpeg did not create a valid MOSS input WAV")
+            wav_duration = audio_duration(AUDIO_WAV)
+            if wav_duration is None:
+                raise RuntimeError("Could not read the converted MOSS input WAV duration")
+            if duration is not None and abs(wav_duration - duration) > 0.5:
+                raise RuntimeError(
+                    "MOSS input WAV duration mismatch: source="
+                    + format(duration, ".3f") + "s, wav="
+                    + format(wav_duration, ".3f") + "s"
+                )
+            review["model_input"] = {
+                "path": "build/music_review_input.wav",
+                "codec": "pcm_s16le",
+                "sample_rate": 16000,
+                "channels": 1,
+                "duration_seconds": wav_duration,
+                "size_bytes": AUDIO_WAV.stat().st_size,
+                "sha256": sha256_file(AUDIO_WAV),
+            }
 
             models_dir.mkdir(parents=True, exist_ok=True)
             for filename, url in MODEL_URLS.items():
@@ -320,8 +366,7 @@ def main() -> int:
                 "--models", str(models_dir),
                 "--lm", str(models_dir / "moss-lm-q4_k_m.gguf"),
                 "--family", "moss",
-                "--src-audio", str(AUDIO),
-                "--ffmpeg", ffmpeg,
+                "--src-audio", str(AUDIO_WAV),
                 "--mode", "prose",
                 "--prompt-file", "prose=" + str(prompt_file),
                 "--max-seconds", str(max_seconds),
@@ -367,7 +412,9 @@ def main() -> int:
         log(review["error"])
 
     persist(review, body)
-    return 0
+    # A caught inference exception must still be visible as a failed Actions step.
+    # The job uses if: always() on uploads, so diagnostics remain available.
+    return 1 if review.get("status") == "failed" else 0
 
 
 if __name__ == "__main__":
