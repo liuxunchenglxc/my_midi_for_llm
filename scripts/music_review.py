@@ -62,11 +62,11 @@ PROMPT = """You are a critical listening analyst for a MIDI composition rendered
 INPUT FACTS
 - Audio is a FluidSynth render of the exact MIDI and MMD supplied in the appended context, using FluidR3 GM SoundFont.
 - The model receives a 16 kHz mono downmix. Stereo placement, panning and stereo width cannot be assessed.
-- The context is generated from the matching MIDI, MMD and build report. It contains an explicit section map, a section-by-track note-onset matrix, and editable controller data.
+- The context is generated from the matching MIDI, MMD and build report. It contains an explicit section map, a section-by-track note-onset/overlap matrix, and editable controller data.
 - The permitted pitch classes are D, E, F#, A and B only.
 
 HARD SOURCE-FACT RULES
-1. The source matrix is authoritative. A track with 0 note onsets in a section has no MIDI notes in that section and cannot be the audible foreground there. Never claim that it plays, leads, sings, sustains or is prominent in that section. A positive count means only that notes exist; it does not prove that the rendered sound is individually identifiable.
+1. The source matrix is authoritative. A section has two different counts: note onsets (new attacks) and overlapping notes (MIDI notes whose durations intersect the section). Zero onsets means no new note begins in that section; a note that began earlier may still sustain into it. An overlapping-note count of 0 means no MIDI note-on duration is active in that section; a release tail from an earlier note-off may still be audible, but it is not an actively sustained part or inner voice. Never infer silence from zero onsets alone. A positive overlap count proves only that source notes can sound, not that the rendered part is individually identifiable.
 2. Keep musical bars and clock time separate. "Bar 13" is a measure number, not 13 seconds. Use only the computed clock-time ranges printed in the section map. Never convert a bar number into seconds by reading the same number as a timestamp.
 3. Preserve all six section boundaries exactly. Do not merge development and reprise, or move the ending. The last musical section ends at the MMD/MIDI end time. The FLAC may contain a short render tail after the last note; that tail is not a new musical section.
 4. Distinguish MMD intent from hearing. A declared lead role is the composition's intention, not evidence that the instrument is audible. If the intended lead is masked, describe the audible mismatch; do not rewrite the source facts.
@@ -101,7 +101,7 @@ Use two or three sentences. Describe only what is audible.
 Write exactly six separate subsections, in the same order as the section map. For each, include:
 - exact section name, clock-time range and bar range;
 - declared role;
-- tracks with zero note onsets (state that they have no source notes in this section);
+- tracks with zero overlapping notes (state that no active MIDI note overlaps the section; identify any audible residue as a release tail, not an active part); separately identify tracks with zero new note onsets but notes carried in from an earlier section;
 - audible foreground/background if identifiable, otherwise state the uncertainty;
 - any intended-lead versus perceived-foreground mismatch.
 Do not merge sections.
@@ -237,12 +237,22 @@ def read_midi_track_profiles(
             start_tick = int(round(float(section["start_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
             end_tick = int(round(float(section["end_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
             section_notes = [item for item in notes if start_tick <= item[0] < end_tick]
+            overlapping_notes = [
+                item for item in notes
+                if item[0] < end_tick and item[1] > start_tick
+            ]
+            carry_in_notes = [
+                item for item in overlapping_notes
+                if item[0] < start_tick
+            ]
             velocities_in_section = sorted(item[3] for item in section_notes)
             section_counts.append({
                 "section_id": section.get("id"),
                 "label": section["label"],
                 "time_range": section["time_range"],
                 "note_count": len(section_notes),
+                "note_overlap_count": len(overlapping_notes),
+                "carry_in_count": len(carry_in_notes),
                 "velocity_min": min(velocities_in_section) if velocities_in_section else None,
                 "velocity_median": round(statistics.median(velocities_in_section), 1) if velocities_in_section else None,
                 "velocity_max": max(velocities_in_section) if velocities_in_section else None,
@@ -502,7 +512,7 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         prompt_lines.append("- No reliable MMD section timeline was available for this run.")
 
     if context["tracks"]:
-        prompt_lines.append("SECTION-BY-TRACK NOTE-ONSET MATRIX (all values are exact MIDI counts; 0 means no notes can sound from that track in that section):")
+        prompt_lines.append("SECTION-BY-TRACK NOTE MATRIX (exact MIDI counts shown as onsets/overlapping notes; 0 overlapping notes means no active MIDI note (release tails may remain), while 0 onsets may still include a sustained carry-in):")
         header = "section | " + " | ".join(track["name"] for track in context["tracks"])
         prompt_lines.append("  " + header)
         for section in context["sections"]:
@@ -512,7 +522,10 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
                     (item for item in track["notes_by_section"] if item.get("section_id") == section.get("id")),
                     None,
                 )
-                cells.append(str(profile_item["note_count"] if profile_item else 0))
+                cells.append(
+                    f"{profile_item['note_count']}/{profile_item.get('note_overlap_count', profile_item['note_count'])}"
+                    if profile_item else "0/0"
+                )
             prompt_lines.append(
                 "  " + section["id"] + " " + section["label"] + " (" + section["time_range"] + ") | "
                 + " | ".join(cells)
@@ -520,8 +533,10 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         prompt_lines.append("TRACK PROFILES AND EDITABLE SOURCE DATA:")
         for track in context["tracks"]:
             counts = "; ".join(
-                f"{item['section_id']} {item['label']}: {item['note_count']} notes "
-                f"(velocity {item['velocity_min']}/{item['velocity_median']}/{item['velocity_max']})"
+                f"{item['section_id']} {item['label']}: {item['note_count']} onsets, "
+                f"{item.get('note_overlap_count', item['note_count'])} overlapping notes "
+                f"({item.get('carry_in_count', 0)} carried in); onset velocity "
+                f"{item['velocity_min']}/{item['velocity_median']}/{item['velocity_max']}" 
                 for item in track["notes_by_section"]
             )
             cc7 = (
@@ -550,7 +565,7 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
 
     prompt_lines.extend([
         "- Every bar/time mapping and every zero/nonzero track count above is authoritative.",
-        "- A zero in the section-by-track matrix means no MIDI notes exist for that instrument in that section.",
+        "- Matrix values are shown as note onsets/overlapping notes. Zero onsets means no new attack, not necessarily silence; only zero overlapping notes proves no source note can sound.",
         "- Only velocity_delta and cc11_set are valid edit parameters; any other operation is out of scope.",
         "- The pitch whitelist is absolute: D, E, F#, A, B only. The edit contract does not permit note additions or pitch changes.",
     ])
@@ -626,6 +641,22 @@ def _recommendation_payload(body: str) -> tuple[dict[str, Any] | None, str | Non
     if len(payload["recommendations"]) > 2:
         return None, "结构化建议超过两项上限。"
     return payload, None
+
+
+def _is_source_intent_only_statement(line: str) -> bool:
+    """Do not treat an MMD-declared role as a claim about what the audio contains."""
+    source_intent = re.search(
+        r"(?:MMD|源文件|源安排|创作意图|declared role).{0,48}"
+        r"(?:标注|声明|指定|设计|设定|意图|角色|内声部|主奏|作为|declared|intended)",
+        line,
+        flags=re.IGNORECASE,
+    )
+    audible_claim = re.search(
+        r"实际听|听到|听见|可听|可辨|音频中|混音中|听感|audible|heard in the audio",
+        line,
+        flags=re.IGNORECASE,
+    )
+    return bool(source_intent and not audible_claim)
 
 
 def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str, Any]:
@@ -738,6 +769,8 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
         for track in mentioned_tracks:
             track_name = str(track.get("name"))
             for section in mentioned_sections:
+                if _is_source_intent_only_statement(line):
+                    continue
                 section_id = str(section.get("id"))
                 track_section = next(
                     (
@@ -746,14 +779,14 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                     ),
                     None,
                 )
-                count = int(track_section.get("note_count", 0)) if track_section else 0
+                count = int(track_section.get("note_overlap_count", track_section.get("note_count", 0))) if track_section else 0
                 if count == 0:
                     positive_claim = re.search(
                         r"突出|主导|接管|接续|演奏|出现|可辨|听到|听见|旋律|主奏|承担|形成|持续|响起|前景|作为",
                         line,
                     )
                     negative_claim = re.search(
-                        r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符",
+                        r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符|残响|释放尾音|release tail|尾音",
                         line,
                     )
                     if positive_claim and not negative_claim:
@@ -762,7 +795,7 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                             "section_id": section_id,
                             "section": section.get("label"),
                             "track": track_name,
-                            "source_note_count": 0,
+                            "source_overlap_count": 0,
                             "line": line.strip(),
                         })
 
@@ -787,6 +820,167 @@ def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str,
                                 "source_activity_seconds": [float(first_note), float(last_note)],
                                 "line": line.strip(),
                             })
+
+    # Build section blocks from both separate headings and inline section labels.
+    # This accepts the compact one-paragraph format used by the earlier MOSS runs.
+    analysis_body = body.split("BEGIN_RECOMMENDATIONS_JSON", 1)[0]
+    section_blocks: dict[str, list[tuple[int, str]]] = {
+        str(section.get("id")): [] for section in sections
+    }
+    current_section_id: str | None = None
+    ignored_chars = set("|｜:：,，.。()（）[]【】")
+
+    def normalized_with_positions(value: str) -> tuple[str, list[int]]:
+        normalized_chars: list[str] = []
+        original_positions: list[int] = []
+        for position, char in enumerate(value.lower()):
+            if re.match(r"\s", char) or char in ignored_chars:
+                continue
+            normalized_chars.append(char)
+            original_positions.append(position)
+        return "".join(normalized_chars), original_positions
+
+    for line_number, line in enumerate(analysis_body.splitlines(), start=1):
+        normalized_line, original_positions = normalized_with_positions(line)
+        mentions: list[tuple[int, int, str, int]] = []
+        for section in sections:
+            section_id = str(section.get("id"))
+            for alias in _section_aliases(section):
+                normalized_alias, _ = normalized_with_positions(alias)
+                if not normalized_alias:
+                    continue
+                search_from = 0
+                while True:
+                    found = normalized_line.find(normalized_alias, search_from)
+                    if found < 0:
+                        break
+                    original_start = original_positions[found]
+                    original_end = original_positions[found + len(normalized_alias) - 1] + 1
+                    mentions.append((original_start, original_end, section_id, len(normalized_alias)))
+                    search_from = found + 1
+
+        # Deduplicate aliases that point to the same section at the same text position.
+        by_start: dict[int, tuple[int, int, str, int]] = {}
+        for mention in sorted(mentions, key=lambda item: (item[0], -item[3])):
+            existing = by_start.get(mention[0])
+            if existing is None or mention[3] > existing[3]:
+                by_start[mention[0]] = mention
+        ordered_mentions = sorted(by_start.values(), key=lambda item: item[0])
+
+        if ordered_mentions:
+            first_start = ordered_mentions[0][0]
+            if current_section_id is not None and first_start > 0:
+                prefix = line[:first_start].strip()
+                if prefix:
+                    section_blocks.setdefault(current_section_id, []).append((line_number, prefix))
+
+            for index, (mention_start, _, section_id, _) in enumerate(ordered_mentions):
+                next_start = (
+                    ordered_mentions[index + 1][0]
+                    if index + 1 < len(ordered_mentions)
+                    else len(line)
+                )
+                segment = line[mention_start:next_start].strip()
+                if segment:
+                    section_blocks.setdefault(section_id, []).append((line_number, segment))
+                current_section_id = section_id
+        elif current_section_id is not None:
+            section_blocks.setdefault(current_section_id, []).append((line_number, line))
+
+    for section in sections:
+        section_id = str(section.get("id"))
+        block_lines = section_blocks.get(section_id, [])
+        if not block_lines:
+            continue
+
+        # A section heading and the instrument claim often occupy separate lines.
+        # Evaluate every instrument claim in the current section's complete block.
+        for track in tracks:
+            track_name = str(track.get("name"))
+            aliases = TRACK_ALIASES.get(track_name, (track_name,))
+            track_section = next(
+                (
+                    item for item in track.get("notes_by_section", [])
+                    if str(item.get("section_id")) == section_id
+                ),
+                None,
+            )
+            source_overlap_count = int(track_section.get("note_overlap_count", track_section.get("note_count", 0))) if track_section else 0
+            if source_overlap_count != 0:
+                continue
+            for line_number, line in block_lines:
+                if not any(_normalise_audit_text(alias) in _normalise_audit_text(line) for alias in aliases):
+                    continue
+                if _is_source_intent_only_statement(line):
+                    continue
+                positive_claim = re.search(
+                    r"突出|主导|接管|接续|演奏|出现|可辨|听到|听见|旋律|主奏|承担|形成|持续|响起|前景|作为",
+                    line,
+                )
+                negative_claim = re.search(
+                    r"未|没有|并非|不在|不含|不存在|无法|未能|缺席|无音符|未进入|残响|释放尾音|release tail|尾音",
+                    line,
+                )
+                if positive_claim and not negative_claim:
+                    if not any(
+                        item.get("section_id") == section_id
+                        and item.get("track") == track_name
+                        and item.get("line") == line.strip()
+                        for item in section_conflicts
+                    ):
+                        section_conflicts.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "track": track_name,
+                            "source_overlap_count": 0,
+                            "line": line.strip(),
+                            "audit_scope": "section_block",
+                        })
+
+        # The range may be printed on a separate line underneath the heading.
+        for line_number, line in block_lines:
+            time_ranges = re.findall(
+                r"(?<!\d)(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})(?!\d)",
+                line,
+            )
+            for start_text, end_text in time_ranges:
+                claimed_start = _clock_time_to_seconds(start_text)
+                claimed_end = _clock_time_to_seconds(end_text)
+                expected_start = float(section.get("start_seconds", claimed_start))
+                expected_end = float(section.get("end_seconds", claimed_end))
+                if abs(claimed_start - expected_start) > 1.1 or abs(claimed_end - expected_end) > 1.1:
+                    if not any(
+                        item.get("section_id") == section_id and item.get("claimed") == start_text + "–" + end_text
+                        for item in time_range_mismatches
+                    ):
+                        time_range_mismatches.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "claimed": start_text + "–" + end_text,
+                            "expected": section.get("time_range"),
+                            "audit_scope": "section_block",
+                        })
+            bar_ranges = re.findall(r"(?<!\d)(\d+)\s*[–—-]\s*(\d+)\s*小节", line)
+            for start_text, end_text in bar_ranges:
+                claimed_start = int(start_text)
+                claimed_end = int(end_text)
+                expected_start = int(section.get("bar", claimed_start))
+                expected_end = int(section.get("end_bar", section.get("end_bar_exclusive", claimed_end + 1) - 1))
+                if claimed_start < expected_start or claimed_end > expected_end:
+                    if not any(
+                        item.get("section_id") == section_id and item.get("claimed") == [claimed_start, claimed_end]
+                        for item in bar_range_mismatches
+                    ):
+                        bar_range_mismatches.append({
+                            "line_number": line_number,
+                            "section_id": section_id,
+                            "section": section.get("label"),
+                            "claimed": [claimed_start, claimed_end],
+                            "allowed": [expected_start, expected_end],
+                            "audit_scope": "section_block",
+                        })
 
     normal_body = _normalise_audit_text(body)
     for section in sections:
@@ -1190,7 +1384,7 @@ def main() -> int:
             "cpu_threads_requested": CPU_THREADS,
             "prompt_language": "English",
             "report_language": "Simplified Chinese",
-            "review_profile": "MIDI-render-aware section-matrix diagnosis v4",
+            "review_profile": "MIDI-render-aware section-matrix diagnosis v5",
             "archive_sha256_expected": os.environ.get(
                 "MOSS_HOT_STEP_ARCHIVE_SHA256", HOT_STEP_CPU_SHA256
             ),
@@ -1324,8 +1518,8 @@ def main() -> int:
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
             context_data, context_prompt = build_verified_composition_context(duration)
             review["verified_composition_context"] = context_data
-            review["runtime"]["review_profile"] = "MIDI-render-aware section-matrix diagnosis v4"
-            review["runtime"]["prompt_version"] = 4
+            review["runtime"]["review_profile"] = "MIDI-render-aware section-matrix diagnosis v5"
+            review["runtime"]["prompt_version"] = 5
             prompt_text = PROMPT + "\n\n" + context_prompt + "\n"
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")

@@ -54,7 +54,7 @@ build/*.png + FFT JSON                      ▼
 
 **默认使用 GitHub Actions CPU。** 每次 main 分支 push 构建都直接运行 `scripts/music_review.py`，使用 HOT-Step CPP CPU 版、Q4_K_M 语言模型、F16 音频塔和 4 个 CPU 线程。它不依赖 Kaggle Token，也不会因 Kaggle GPU 排队而延迟构建。
 
-评审提示词采用 MIDI 渲染感知模式：每次运行从当前 `build/report.json`、生成的 MIDI 和对应 MMD 源文件生成明确的段落时间/小节映射、逐段逐轨音符数量矩阵、逐小节 velocity、CC11 事件、轨道首末音符时间、GM Program、段落角色说明与五声音阶约束。提示词特别区分小节编号与秒数，并规定某段某轨音符数为 0 时，该轨不可能在该段发声。模型只能通过结构化 JSON 提出两类候选修改：已有音符的数值 velocity 微调，或修改既有 CC11 表达事件；音色、泛音、效果器、演奏技法、加音符等均不属于可执行范围。生成后由程序校验段落角色/时间范围、轨道活动时间、建议小节、参数类型、力度边界和 CC11 原始值；任一检查失败即拒绝本轮全部建议，不会自动修改 MMD。完整提示词与源事实保存在 `music_review.prompt.txt` Artifact 中。
+评审提示词采用 MIDI 渲染感知模式：每次运行从当前 `build/report.json`、生成的 MIDI 和对应 MMD 源文件生成明确的段落时间/小节映射、逐段逐轨起音/持续重叠音符矩阵、逐小节 velocity、CC11 事件、轨道首末音符时间、GM Program、段落角色说明与五声音阶约束。提示词特别区分小节编号与秒数，并同时统计每段每轨的新起音数量、持续时间与段落重叠的活动音符数量，以及从上一段延续而来的音符。起音数为 0 仅表示该段没有新音符开始；只有活动音符重叠数为 0，才能判断该段没有仍在发声的 MIDI 音符，但前一音符 note-off 后的释放尾音仍可能短暂可听。模型只能通过结构化 JSON 提出两类候选修改：已有音符的数值 velocity 微调，或修改既有 CC11 表达事件；音色、泛音、效果器、演奏技法、加音符等均不属于可执行范围。生成后由程序校验段落角色/时间范围、轨道活动时间、建议小节、参数类型、力度边界和 CC11 原始值；任一检查失败即拒绝本轮全部建议，不会自动修改 MMD。完整提示词与源事实保存在 `music_review.prompt.txt` Artifact 中。
 
 在 GitHub 仓库 **Actions → Render music → Run workflow** 手动运行时，可以通过 `review_backend` 选择：
 
