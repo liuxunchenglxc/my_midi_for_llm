@@ -602,7 +602,9 @@ def main() -> int:
             context_data, context_prompt = build_verified_composition_context(duration)
             review["verified_composition_context"] = context_data
             review["runtime"]["review_profile"] = "MIDI-render-aware evidence-first diagnosis v2"
+            review["runtime"]["prompt_version"] = 2
             prompt_text = PROMPT + "\n\n" + context_prompt + "\n"
+            review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
             PROMPT_OUTPUT.write_text(prompt_text, encoding="utf-8")
             output_file = BUILD / "music_review.raw.txt"

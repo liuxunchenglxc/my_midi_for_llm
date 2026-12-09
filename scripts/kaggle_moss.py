@@ -214,7 +214,7 @@ from pathlib import Path
 
 AUDIO_URL = __AUDIO_URL__
 EMBEDDED_MUSIC_REVIEW = __EMBEDDED_MUSIC_REVIEW__
-EMBEDDED_BUILD_REPORT = __EMBEDDED_BUILD_REPORT__
+EMBEDDED_BUILD_REPORT_JSON = __EMBEDDED_BUILD_REPORT_JSON__
 EMBEDDED_MMD_SOURCE_PATH = __EMBEDDED_MMD_SOURCE_PATH__
 EMBEDDED_MMD_SOURCE = __EMBEDDED_MMD_SOURCE__
 
@@ -292,9 +292,10 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     # Pass the exact build manifest and MMD source to the embedded review module
     # so both CPU and Kaggle backends use the same verified arrangement context.
-    if isinstance(EMBEDDED_BUILD_REPORT, dict):
+    if EMBEDDED_BUILD_REPORT_JSON:
+        embedded_report = json.loads(EMBEDDED_BUILD_REPORT_JSON)
         (build / "report.json").write_text(
-            json.dumps(EMBEDDED_BUILD_REPORT, ensure_ascii=False, indent=2) + "\n",
+            json.dumps(embedded_report, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
     if EMBEDDED_MMD_SOURCE_PATH and EMBEDDED_MMD_SOURCE:
@@ -477,7 +478,7 @@ def review():
             "__EMBEDDED_MUSIC_REVIEW__", json.dumps(music_source, ensure_ascii=False)
         )
         embedded = embedded.replace(
-            "__EMBEDDED_BUILD_REPORT__", json.dumps(build_report, ensure_ascii=False)
+            "__EMBEDDED_BUILD_REPORT_JSON__", json.dumps(json.dumps(build_report, ensure_ascii=False))
         )
         embedded = embedded.replace(
             "__EMBEDDED_MMD_SOURCE_PATH__", json.dumps(mmd_source_path, ensure_ascii=False)
