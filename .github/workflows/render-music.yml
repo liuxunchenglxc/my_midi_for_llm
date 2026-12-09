@@ -56,14 +56,25 @@ jobs:
         run: python scripts/build.py
         continue-on-error: true
 
-      - name: Upload MIDI, FLAC, and diagnostics
+      - name: Upload standalone FLAC
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: music-render-${{ github.run_number }}
+          name: imperial-garden-flac-${{ github.run_number }}
+          path: build/imperial_garden.flac
+          # FLAC is already compressed; do not recompress it.
+          compression-level: 0
+          if-no-files-found: warn
+          retention-days: 30
+        continue-on-error: true
+
+      - name: Upload MIDI and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: imperial-garden-midi-and-report-${{ github.run_number }}
           path: |
             build/imperial_garden.mid
-            build/imperial_garden.flac
             build/report.json
             build/build.log
           if-no-files-found: warn
