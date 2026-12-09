@@ -128,16 +128,13 @@ time_signature: [4, 4]
         self.assertTrue(audit["warnings"])
 
     def test_recommendation_audit_accepts_only_allowed_pitch_material(self) -> None:
-        body = (
-            "保持 D、E、F#、A、B 音级，尾声维持开放终止。\\n"
-            "BEGIN_RECOMMENDATIONS_JSON\\n"
-            "{\\"recommendations\\":[]}\\n"
-            "END_RECOMMENDATIONS_JSON"
-        )
+        body = """保持 D、E、F#、A、B 音级，尾声维持开放终止。
+BEGIN_RECOMMENDATIONS_JSON
+{"recommendations":[]}
+END_RECOMMENDATIONS_JSON"""
         audit = music_review.audit_model_recommendations(body, {})
         self.assertEqual(audit["out_of_scale_tokens"], [])
         self.assertEqual(audit["warnings"], [])
-
 
 class ReviewAuditV4Tests(unittest.TestCase):
     def make_context(self) -> dict:
