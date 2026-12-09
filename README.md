@@ -47,7 +47,7 @@ build/*.png + FFT JSON                    │
 - **最终音频：** 先测量 WAV 的 EBU R128 综合响度与真峰值，再用恒定增益校准到 -18 LUFS / -1 dBTP 上限，不使用动态压缩；最终为 44.1 kHz / 16-bit FLAC。通过 GitHub Release 以原始 `.flac` 文件发布，不放入 ZIP Artifact。
 - **FFT 产物：** 每次成功渲染 FLAC 后自动生成三张 Hann 窗 STFT 频谱图：2048/512、4096/1024、16384/4096（FFT 点数 / hop）；另生成 12 音级色度图、1 秒 RMS 动态曲线和 imperial_garden_fft_report.json。所有图像为带 .png 后缀的真实文件，供后续模型视觉分析；分析程序位于 scripts/analyze_audio.py。
 - **构建诊断：** MIDI（.mid）、构建报告（.json）、构建日志（.log）和听音评审（.md/.json）保留各自的真实后缀；FFT 图像与报告作为独立 Artifact 上传。
-- **构建失败处理：** 构建脚本逐阶段捕获异常，生成 `build/report.json` 和 Actions Summary；Workflow 与关键步骤也启用 `continue-on-error`，避免一次工具链故障形成失败通知邮件。
+- **构建失败处理：** 构建脚本逐阶段捕获并记录错误，生成 `build/report.json` 和 Actions Summary；环境安装和构建诊断步骤保留容错，MOSS 推理失败则以非零退出码明确标记 Workflow 失败。后续 Release 文件发布和诊断 Artifact 上传仍会执行。
 
 ## 自动听音评审
 
