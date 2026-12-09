@@ -25,19 +25,37 @@ build/*.wav
 FFmpeg (lossless FLAC)
        │
        ▼
-GitHub Actions Artifact
+build/imperial_garden.flac
+       │
+       ▼
+scripts/analyze_audio.py
+       │
+       ├── FFT/STFT 2048 / 4096 / 16384 + Hann
+       ├── 12 音级色度图
+       └── RMS 动态曲线
+       │
+       ▼
+PNG + JSON + MIDI + FLAC artifacts
 ```
 
 - **唯一权威源文件：** `.mmd`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
 - **MIDI 编译：** 使用锁定版本的 MIDI Markdown 解析器与事件展开器，由仓库内的 Python 适配器逐轨写入标准 MIDI。上游 CLI 的多轨编译/统计路径存在 `Track` AST 类型错误，因此不直接调用其 `compile` 子命令。
 - **音频渲染：** FluidSynth 使用 General MIDI SoundFont 离线渲染。
 - **五声约束：** 大提琴、小提琴、钢琴、弦乐、合成器等全部有音高声部的音符严格使用 D、E、F#、A、B；构建脚本逐轨检查全部 MIDI 音符，任何越界音符都会使该项验收失败。
-- **最终音频：** 先测量 WAV 的 EBU R128 综合响度与真峰值，再用恒定增益校准到 -18 LUFS / -1 dBTP 上限，不使用动态压缩；最终为 44.1 kHz / 16-bit FLAC。独立上传为单文件 Artifact，上传压缩级别设为 0。MIDI 与构建诊断另行上传。
+- **最终音频：** 先测量 WAV 的 EBU R128 综合响度与真峰值，再用恒定增益校准到 -18 LUFS / -1 dBTP 上限，不使用动态压缩；最终为 44.1 kHz / 16-bit FLAC。独立上传为 FLAC 文件，Artifact 上传压缩级别设为 0。
+- **FFT 产物：** 每次成功渲染 FLAC 后自动生成三张 Hann 窗 STFT 频谱图：2048/512、4096/1024、16384/4096（FFT 点数 / hop）；另生成 12 音级色度图、1 秒 RMS 动态曲线和 `imperial_garden_fft_report.json`。所有图像为带 `.png` 后缀的真实文件，供后续模型视觉分析；分析程序位于 `scripts/analyze_audio.py`。
+- **构建诊断：** MIDI、`report.json`、`build.log` 均保留各自的 `.mid`、`.json`、`.log` 后缀；FFT 图像与报告作为独立 Artifact 上传。
 - **构建失败处理：** 构建脚本逐阶段捕获异常，生成 `build/report.json` 和 Actions Summary；Workflow 与关键步骤也启用 `continue-on-error`，避免一次工具链故障形成失败通知邮件。
 
 ## 获取音频
 
-合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**。选择 `imperial-garden-flac-<run>` 获取单独的 FLAC；MIDI 与报告位于另一个独立 Artifact。GitHub Actions 的 Artifact 下载接口仍以 ZIP 容器交付，但 FLAC Artifact 内只包含 FLAC 文件，且不进行二次压缩。
+合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**，会看到三个带扩展名的 ZIP Artifact：
+
+- `imperial-garden-audio-<run>.zip`：内含 `imperial_garden.flac`。
+- `imperial-garden-midi-report-<run>.zip`：内含 `imperial_garden.mid`、`report.json`、`build.log`。
+- `imperial-garden-fft-spectrograms-<run>.zip`：内含三张 FFT/STFT 频谱图、色度图、动态曲线和 `imperial_garden_fft_report.json`。
+
+GitHub Actions 以 ZIP 容器交付 Artifact；解压后每个文件都保留自己的正确扩展名。FLAC Artifact 的 ZIP 上传压缩级别为 0，不对 FLAC 本身重复压缩。
 
 ## 本地构建
 
