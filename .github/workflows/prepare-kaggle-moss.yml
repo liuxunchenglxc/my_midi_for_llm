@@ -1,0 +1,30 @@
+name: Prepare Kaggle MOSS Runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-kaggle-moss-runtime
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare persistent runtime on CPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build persistent Kaggle runtime (CPU only)
+        run: python scripts/kaggle_moss.py prepare
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}

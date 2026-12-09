@@ -26,8 +26,8 @@ FFmpeg (lossless FLAC)
        │
        ├──────────────────────────────┐
        ▼                              ▼
-scripts/analyze_audio.py         MOSS-Music 8B Instruct
-       │                         HOT-Step CPP / GGML CPU
+scripts/analyze_audio.py         Kaggle MOSS runtime (CPU prep, persistent)
+       │                         Kaggle T4 ×2 inference (one CUDA device)
        ├── FFT/STFT 2048 / 4096 / 16384
        ├── Chromagram                   │
        └── RMS dynamics                 ▼
@@ -51,23 +51,41 @@ build/*.png + FFT JSON                    │
 
 ## 自动听音评审
 
-FLAC 渲染完成后，Workflow 先用 FFmpeg 将其转换为 16 kHz、单声道、16-bit PCM WAV，再调用 [HOT-Step CPP](https://github.com/scragnog/HOT-Step-CPP) 的原生 GGML `ace-caption`，让 [MOSS-Music-8B-Instruct](https://huggingface.co/OpenMOSS-Team/MOSS-Music-8B-Instruct) 对该 WAV 进行听音并生成中文报告。WAV 预转换绕过 HOT-Step CPP v1.6.0 Linux CLI 的 FFmpeg 命令引号缺陷；模型仍分析与发布相同的音频内容。
+MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub Actions 负责提交 Kaggle Kernel、等待完成并取回报告；模型权重和 CUDA 运行时通过一个独立的 CPU-only Kaggle Kernel 持久化，只有真正审听音频时才请求 T4。
 
-- **推理后端：** Linux CPU，不依赖 CUDA、T4 或外部推理 API。使用 HOT-Step CPP v1.6.0 的 Linux x64 CPU 发行包。
-- **模型：** Q4_K_M 语言模型（约 5.2 GB）+ F16 音频塔（约 1.7 GB）。音频塔保持 F16，使用项目提供的音频特征注入实现；普通 llama.cpp 只加载语言模型不足以完成听音。
-- **首次下载：** 约 6.9 GB 模型权重和约 147 MB CPU 运行包。Actions Cache 缓存模型权重；缓存被驱逐时会自动重新下载。
-- **报告：** `build/music_review.md`、`build/music_review.json`，并写入 `build/report.json` 和 Actions Summary。评审报告随 MIDI 与诊断 Artifact 上传。
-- **容错：** 听音步骤失败或超时会在报告中标记为 failed，且 Actions 步骤返回失败状态；后续 Release 文件发布和诊断 Artifact 上传仍通过 `if: always()` 执行。
-- **解释边界：** 模型提供听感描述和定性意见，不是客观音频质量评分器。Q4 量化版本与 Q8 的质量差异尚无独立对照结果；精确调性、速度等事实仍以 MIDI 和本地分析为准。评审不会自动改写 MMD。
+### 首次启用
 
-CPU 推理会显著慢于 GPU，Workflow 超时窗口已相应放宽。仓库为公开仓库，使用 GitHub 标准公开 Runner；具体运行时间取决于音频长度、缓存状态和当时的 Runner 性能。
+1. 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中添加 Repository secret：名称为 `KAGGLE_API_TOKEN`，值为 Kaggle 账户的 API access token（`KGAT_...`）。
+2. 打开 **Actions → Prepare Kaggle MOSS Runtime → Run workflow**，手动运行一次。该工作流向 Kaggle 提交私有的 `moss-music-runtime` CPU Kernel。
+3. 等待工作流显示成功。该 Kernel 会把模型权重和 HOT-Step CUDA 运行文件写入 `/kaggle/working/moss_runtime`，作为 Kernel output 持久化。后续 GPU Kernel 通过 `kernel_sources` 挂载它，不再下载模型。
+
+准备阶段不请求 GPU。准备内容包括 Q8_0 语言模型、Q4_K_M 备用语言模型、F16 音频塔，以及 HOT-Step CPP v1.6.0 的 Linux CUDA 12.8 预编译运行时。这里使用上游已经发布的 CUDA 二进制包；无需在 Kaggle GPU 会话里编译或安装 CUDA 工具链。
+
+### 每次构建
+
+音乐构建完成后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再提交 Kaggle 私有 GPU Kernel `moss-music-review`。它使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载之前持久化的运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
+
+### 显存与量化策略
+
+- **主模型：** Q8_0 语言模型 + F16 音频塔。上游将 Q8_0 作为推荐默认，量化误差较小；音频塔维持 F16，不做量化。
+- **显存回退：** 首先尝试 Q8_0；检测到 CUDA 显存分配失败时，自动改用已预载的 Q4_K_M，再运行一次。Q4_K_M 体积较小，但与 Q8_0 的实际听音质量差异尚无本项目的独立 A/B 基准，因此它是内存兜底，不是默认首选。
+- **双卡边界：** Kaggle Notebook 会看到两张 T4。HOT-Step CPP v1.6.0 的 `ace-caption` 为 MOSS 音频塔和语言模型共享一个 GGML backend，当前没有将单个 MOSS 模型切分到两张卡的实现。因此程序根据空闲显存选择一张 T4（`CUDA0` 或 `CUDA1`），另一张卡保持空闲；两张卡的 16 GB 显存不会合并为 32 GB。
+- **F16 语言模型：** 全精度语言模型体积过大，不作为单张 16 GB T4 的部署目标。
+
+### 运行结果与容错
+
+- 评审报告仍为 `build/music_review.md`、`build/music_review.json`，同时合并回 `build/report.json` 并写入 Actions Summary。
+- 没有配置 `KAGGLE_API_TOKEN` 时，MOSS 步骤标记为 `skipped`，音乐构建、FLAC 发布与 FFT 分析仍会继续。
+- 已配置 Token 但尚未运行一次 CPU 准备工作流时，评审会提示先准备持久化 Runtime，不会擅自启动 GPU 准备流程。
+- Kaggle Kernel 设为私有；模型文件保留在你的 Kaggle Kernel output 中。GitHub Actions 只取回评审报告和诊断日志，不会把约 15 GB 的模型文件上传到 GitHub Artifacts。
+- 解释边界：模型提供听感描述和定性意见，不是客观音频质量评分器。精确调性、速度等事实仍以 MIDI 和本地分析为准；Q4_K_M 与 Q8_0 的音质差异尚无本项目独立对照结果。评审不会自动改写 MMD。
 
 ## 获取音频
 
 合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。
 
 - **原始 FLAC：** [直接下载 imperial_garden.flac](https://github.com/liuxunchenglxc/my_midi_for_llm/releases/download/latest-audio/imperial_garden.flac)。该 Release 使用固定入口 `latest-audio`，每次 main 构建后覆盖为最新的原始 FLAC，不套 ZIP。
-- **MIDI 与听音诊断：** 在仓库的 **Actions → Render music → 对应运行记录 → Artifacts** 下载 `imperial-garden-midi-review-<run>.zip`，内含 `imperial_garden.mid`、`report.json`、`build.log`、`music_review.md`、`music_review.json`。
+- **MIDI 与听音诊断：** 在仓库的 **Actions → Render music → 对应运行记录 → Artifacts** 下载 `imperial-garden-midi-review-<run>.zip`，内含 `imperial_garden.mid`、`report.json`、`build.log`、`music_review.md`、`music_review.json`、`kaggle_moss_inference.log`、`kaggle_runner_status.json`。
 - **FFT 分析：** 同一位置下载 `imperial-garden-fft-spectrograms-<run>.zip`，内含三张 FFT/STFT 频谱图、色度图、动态曲线和 `imperial_garden_fft_report.json`。
 
 GitHub Actions Artifact 本身固定使用 ZIP 容器，因此只把 MIDI/诊断文件和 FFT 图片作为 Artifact；FLAC 则通过 Release asset 单独提供真实的 `.flac` 文件。
