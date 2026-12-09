@@ -84,9 +84,10 @@ def _collect_text_meta(track_ast: Any, expander: CommandExpander) -> list[tuple[
                 children = getattr(key_sig, "children", [])
                 key_name = str(children[0]) if children else str(key_sig or "C")
                 is_minor = any(str(child).lower() in {"m", "min", "minor"} for child in children[1:])
-                collected.append(
-                    (tick, MetaMessage("key_signature", key=key_name, mode="minor" if is_minor else "major", time=0))
-                )
+                if is_minor:
+                    key_name += "m"
+                # Mido encodes major/minor in the key string (for example D or Dm).
+                collected.append((tick, MetaMessage("key_signature", key=key_name, time=0)))
                 continue
             if command.type not in {"marker", "text", "lyric", "cue_point", "cuepoint"}:
                 continue
