@@ -24,20 +24,21 @@ build/*.wav
        ▼
 FFmpeg (lossless FLAC)
        │
-       ├──────────────────────────────┐
-       ▼                              ▼
-scripts/analyze_audio.py         Kaggle MOSS runtime (CPU prep, persistent)
-       │                         Kaggle T4 ×2 inference (one CUDA device)
-       ├── FFT/STFT 2048 / 4096 / 16384
+       ├─────────────────────────────────────┐
+       ▼                                     ▼
+scripts/analyze_audio.py              scripts/music_review.py
+       │                               默认：GitHub Actions CPU
+       ├── FFT/STFT 2048 / 4096 / 16384  4 threads / MOSS-Music
        ├── Chromagram                   │
-       └── RMS dynamics                 ▼
-       │                         build/music_review.md
-       ▼                         build/music_review.json
-build/*.png + FFT JSON                    │
-       │                                  │
-       └──────────────┬───────────────────┘
-                      ▼
-              独立分析 / 评审 Artifacts
+       └── RMS dynamics                 └── 可选 Kaggle T4 ×2
+       │                                    （单张 CUDA 设备）
+       ▼                                     │
+build/*.png + FFT JSON                      ▼
+                                  build/music_review.md / .json
+       │                                     │
+       └───────────────┬─────────────────────┘
+                       ▼
+               独立分析 / 评审 Artifacts
 ```
 
 - **唯一权威源文件：** `.mmd`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
@@ -49,21 +50,38 @@ build/*.png + FFT JSON                    │
 - **构建诊断：** MIDI（.mid）、构建报告（.json）、构建日志（.log）和听音评审（.md/.json）保留各自的真实后缀；FFT 图像与报告作为独立 Artifact 上传。
 - **构建失败处理：** 构建脚本逐阶段捕获并记录错误，生成 `build/report.json` 和 Actions Summary；环境安装和构建诊断步骤保留容错，MOSS 推理失败则以非零退出码明确标记 Workflow 失败。后续 Release 文件发布和诊断 Artifact 上传仍会执行。
 
-## 自动听音评审
+## 听音评审后端
 
-MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub Actions 负责提交 Kaggle Kernel、等待完成并取回报告；模型权重和 CUDA 运行时通过一个独立的 CPU-only Kaggle Kernel 持久化，只有真正审听音频时才请求 T4。
+**默认使用 GitHub Actions CPU。** 每次 main 分支 push 构建都直接运行 `scripts/music_review.py`，使用 HOT-Step CPP CPU 版、Q4_K_M 语言模型、F16 音频塔和 4 个 CPU 线程。它不依赖 Kaggle Token，也不会因 Kaggle GPU 排队而延迟构建。
 
-### 首次启用
+在 GitHub 仓库 **Actions → Render music → Run workflow** 手动运行时，可以通过 `review_backend` 选择：
+
+- `local`：GitHub Actions CPU，默认选项。
+- `kaggle`：Kaggle 持久化 CPU Runtime + T4 推理。需要配置 `KAGGLE_API_TOKEN`。
+
+push 事件没有手动输入参数，因此固定选择 `local`。只有手动运行并明确选择 `kaggle` 时才会调用 Kaggle。
+
+### 本机 CPU 路径
+
+CPU 路径直接运行 `scripts/music_review.py`，下载 Q4_K_M 语言模型、F16 音频塔和 HOT-Step CPP v1.6.0 CPU 运行时，然后把构建生成的 FLAC 转为 16 kHz 单声道 WAV 交给 MOSS-Music。它完整覆盖音频，不需要把音频截成片段。
+
+这一路径的耗时取决于音频长度和 Actions Runner 性能。Run #15 的实测记录中，156.4 秒音频的 MOSS CPU 推理阶段耗时约 2361 秒（39.4 分钟）；模型和运行时首次下载时间另计。工作流为此设置了 240 分钟作业上限。
+
+### 可选 Kaggle T4 路径
+
+#### 首次启用
 
 1. 在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中添加 Repository secret：名称为 `KAGGLE_API_TOKEN`，值为 Kaggle 账户的 API access token（`KGAT_...`）。
-2. 可以提前打开 **Actions → Prepare Kaggle MOSS Runtime → Run workflow**，手动预热 CPU Runtime；也可以直接推送一次音乐构建，由 `Render music` 自动检测并执行 CPU 准备阶段。
+2. 可以提前打开 **Actions → Prepare Kaggle MOSS Runtime → Run workflow**，手动预热 CPU Runtime；也可以在 **Render music → Run workflow** 中选择 `kaggle`，由评审脚本自动检查并准备 Runtime。
 3. CPU Kernel 会把模型权重和 HOT-Step CUDA 运行文件写入 `/kaggle/working/moss_runtime`，作为 Kernel output 持久化。后续构建检测到该 Runtime 已完成就直接复用，不再重新下载模型。
 
 准备阶段不请求 GPU。准备内容包括 Q8_0 语言模型、Q4_K_M 备用语言模型、F16 音频塔，以及 HOT-Step CPP v1.6.0 的 Linux CUDA 12.8 预编译运行时。这里使用上游已经发布的 CUDA 二进制包；无需在 Kaggle GPU 会话里编译或安装 CUDA 工具链。
 
-### 每次构建
+#### 推理过程
 
-音乐构建完成后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再检查持久化 CPU Runtime。若它尚不存在或上次准备失败，工作流先提交并等待私有 CPU Kernel 完成；只有准备完成后才提交 Kaggle GPU Kernel `moss-music-review`。GPU Kernel 使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载持久化运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
+选择 Kaggle 后，GitHub Actions 先更新 `latest-audio` Release 中的原始 FLAC，再检查持久化 CPU Runtime。若它尚不存在或上次准备失败，工作流先提交并等待私有 CPU Kernel 完成；只有准备完成后才提交 Kaggle GPU Kernel `moss-music-review`。GPU Kernel 使用 `NvidiaTeslaT4` 加速器（Kaggle 的 T4 ×2 规格），挂载持久化运行时，下载本次 FLAC 并运行 MOSS-Music，最后将 `music_review.md`、`music_review.json`、`kaggle_moss_inference.log` 和 `kaggle_runner_status.json` 取回 GitHub Actions Artifact。
+
+Kaggle 的资源分配与排队时间由平台调度，无法保证提交后立即运行。当前固定使用的 Kaggle CLI 2.2.5 没有公开的 Kernel session 取消子命令；若 GitHub Actions 在远端 Kernel 仍排队时自动切回 CPU，远端任务可能随后才启动并占用 GPU。因此目前不做“排队超时后自动回退”，而是将 Kaggle 设为手动选择项；普通 push 始终走本机 CPU 路径。需要停止 Kaggle 工作时，应同时检查 Kaggle 侧 Kernel 状态，不能只依赖取消 GitHub Actions。
 
 ### 显存与量化策略
 
@@ -72,11 +90,11 @@ MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub
 - **双卡边界：** Kaggle Notebook 会看到两张 T4。HOT-Step CPP v1.6.0 的 `ace-caption` 为 MOSS 音频塔和语言模型共享一个 GGML backend，当前没有将单个 MOSS 模型切分到两张卡的实现。因此程序根据空闲显存选择一张 T4（`CUDA0` 或 `CUDA1`），另一张卡保持空闲；两张卡的 16 GB 显存不会合并为 32 GB。
 - **F16 语言模型：** 全精度语言模型体积过大，不作为单张 16 GB T4 的部署目标。
 
-### 运行结果与容错
+### 评审产物与边界
 
-- 评审报告仍为 `build/music_review.md`、`build/music_review.json`，同时合并回 `build/report.json` 并写入 Actions Summary。
-- 没有配置 `KAGGLE_API_TOKEN` 时，MOSS 步骤标记为 `skipped`，音乐构建、FLAC 发布与 FFT 分析仍会继续。
-- 已配置 Token 但尚未准备持久化 Runtime 时，工作流会先运行 CPU-only 准备，不会在模型下载或 CUDA 运行时准备阶段占用 T4。
+- 评审报告固定为 `build/music_review.md`、`build/music_review.json`，同时合并回 `build/report.json` 并写入 Actions Summary。
+- CPU 路径会额外保留模型原始输出 `build/music_review.raw.txt`；Kaggle 路径会附带推理日志和 Runner 状态文件。
+- Kaggle 路径没有配置 `KAGGLE_API_TOKEN` 时，MOSS 步骤标记为 `skipped`；默认 CPU 路径不需要该 Secret。
 - Kaggle Kernel 设为私有；模型文件保留在你的 Kaggle Kernel output 中。GitHub Actions 只取回评审报告和诊断日志，不会把约 15 GB 的模型文件上传到 GitHub Artifacts。
 - 解释边界：模型提供听感描述和定性意见，不是客观音频质量评分器。精确调性、速度等事实仍以 MIDI 和本地分析为准；Q4_K_M 与 Q8_0 的音质差异尚无本项目独立对照结果。评审不会自动改写 MMD。
 
@@ -85,7 +103,7 @@ MOSS-Music 不再占用 GitHub Actions CPU Runner 进行长时间推理。GitHub
 合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。
 
 - **原始 FLAC：** [直接下载 imperial_garden.flac](https://github.com/liuxunchenglxc/my_midi_for_llm/releases/download/latest-audio/imperial_garden.flac)。该 Release 使用固定入口 `latest-audio`，每次 main 构建后覆盖为最新的原始 FLAC，不套 ZIP。
-- **MIDI 与听音诊断：** 在仓库的 **Actions → Render music → 对应运行记录 → Artifacts** 下载 `imperial-garden-midi-review-<run>.zip`，内含 `imperial_garden.mid`、`report.json`、`build.log`、`music_review.md`、`music_review.json`、`kaggle_moss_inference.log`、`kaggle_runner_status.json`。
+- **MIDI 与听音诊断：** 在仓库的 **Actions → Render music → 对应运行记录 → Artifacts** 下载 `imperial-garden-midi-review-<run>.zip`，内含 `imperial_garden.mid`、`report.json`、`build.log`、`music_review.md`、`music_review.json`、`music_review.raw.txt`；选择 Kaggle 时还包括 `kaggle_moss_inference.log` 和 `kaggle_runner_status.json`。
 - **FFT 分析：** 同一位置下载 `imperial-garden-fft-spectrograms-<run>.zip`，内含三张 FFT/STFT 频谱图、色度图、动态曲线和 `imperial_garden_fft_report.json`。
 
 GitHub Actions Artifact 本身固定使用 ZIP 容器，因此只把 MIDI/诊断文件和 FFT 图片作为 Artifact；FLAC 则通过 Release asset 单独提供真实的 `.flac` 文件。
@@ -121,5 +139,5 @@ python scripts/build.py
 
 - 仅在 `main` 分支发生音乐源文件、构建脚本、依赖或工作流变更时自动构建。
 - PR 创建和更新不会触发构建；合并后只触发一次 main push 构建。
-- 允许手动运行。
+- push 事件的听音评审默认使用 GitHub Actions CPU；手动运行 `Render music` 时可选择 CPU（默认）或 Kaggle。
 - 构建失败会被捕获并写入报告；作业采用容错配置，避免错误通知邮件。
