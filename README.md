@@ -2,7 +2,7 @@
 
 一个以 GPT 为创作者、以 MIDI Markdown（MMD）为音乐源文件、以 Python/GitHub Actions 为编译与渲染环境的音乐实验仓库。
 
-第一首作品：**《御苑闲庭》**。它描绘一位帝王在宫苑后花园独处休憩的片刻：池水、竹影、花木与回廊。音乐采用舒缓的中国五声音阶取向，以长笛、古筝音色、竖琴和柔和弦乐构成轻盈的庭园氛围；它是一首现代 MIDI 音乐创作，不是对某一历史朝代宫廷乐制的复原。
+第一首作品：**《御苑闲庭》**。它描绘一位帝王暂离政务，在宫苑后花园散步、临水小坐的片刻。修订版采用 32 小节的引子—主题 A—中段 B—主题再现 A'—尾声结构，以长笛主题、古筝分解音型、柔和弦乐和疏朗竖琴构成层次；它是一首现代 MIDI 音乐创作，不是对某一历史朝代宫廷乐制的复原。
 
 ## 创作与构建流程
 
@@ -31,12 +31,12 @@ GitHub Actions Artifact
 - **唯一权威源文件：** `.mmd`。GPT 应修改音乐源文件，不应手工修改 MIDI 或 FLAC 构建产物。
 - **MIDI 编译：** 使用锁定版本的 MIDI Markdown 解析器与事件展开器，由仓库内的 Python 适配器逐轨写入标准 MIDI。上游 CLI 的多轨编译/统计路径存在 `Track` AST 类型错误，因此不直接调用其 `compile` 子命令。
 - **音频渲染：** FluidSynth 使用 General MIDI SoundFont 离线渲染。
-- **最终音频：** FLAC，无损编码；同时保留 MIDI，便于继续编辑或导入 DAW。
+- **最终音频：** FLAC，无损编码，独立上传为单文件 Artifact；上传压缩级别设为 0，避免对已压缩的 FLAC 再做无效压缩。MIDI 与构建诊断另行上传。
 - **构建失败处理：** 构建脚本逐阶段捕获异常，生成 `build/report.json` 和 Actions Summary；Workflow 与关键步骤也启用 `continue-on-error`，避免一次工具链故障形成失败通知邮件。
 
 ## 获取音频
 
-合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**，下载构建产物，其中包含 FLAC、MIDI 和报告。
+合并到 `main` 后，GitHub Actions 会自动运行 `Render music` 工作流。打开仓库的 **Actions → Render music → 对应运行记录 → Artifacts**。选择 `imperial-garden-flac-<run>` 获取单独的 FLAC；MIDI 与报告位于另一个独立 Artifact。GitHub Actions 的 Artifact 下载接口仍以 ZIP 容器交付，但 FLAC Artifact 内只包含 FLAC 文件，且不进行二次压缩。
 
 ## 本地构建
 

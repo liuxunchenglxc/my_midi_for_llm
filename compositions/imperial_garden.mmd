@@ -1,6 +1,6 @@
 ---
 title: "御苑闲庭"
-description: "一首描绘帝王在后宫后花园独处休憩的舒缓器乐曲"
+description: "为宫苑后花园休憩场景创作的舒缓器乐曲；以长笛主题、古筝分解音型、柔和弦乐和疏朗竖琴构成。"
 author: "GPT Music Lab"
 midi_format: 1
 ppq: 480
@@ -9,630 +9,930 @@ time_signature: [4, 4]
 ---
 
 # 《御苑闲庭》
-# 场景：晨雾渐散，池水映着花木，回廊深处偶有清风。
-# 音乐方向：安静、从容、清雅、略带暖意；避免仪式感与宏大叙事。
-# 旋律以 D 大调五声音阶（D E F# A B）为主，和声使用 D 大调调性。
-# 24 小节，66 BPM，约 87 秒。
+# 结构：引子（1-4）—主题 A（5-12）—回廊段 B（13-20）—主题再现 A'（21-28）—尾声（29-32）。
+# 音乐意图：帝王暂离政务，在后宫后花园中散步、临水小坐；从容、温润、清雅。
+# 调性：D 大调；旋律主要使用 D E F# A B 五声音阶，和声允许 G、C# 等调内音。
+# 配器：长笛主旋律、古筝分解音型、弦乐长音和竖琴点缀。
+# 32 小节，66 BPM，4/4，理论时长约 116 秒。
 
 @track master
 
-[00:00.000]
+[1.1.0]
 - tempo 66
 - time_signature 4/4
 - key_signature D
 - marker "引子｜池上晨雾"
-- text "Sparse flute, soft plucked strings, and a quiet garden atmosphere."
+- text "A quiet garden emerges; plucked notes appear before the melody."
 
 [5.1.0]
-- marker "第一主题｜花影入水"
+- marker "主题 A｜花影入水"
 
-[9.1.0]
-- marker "第二主题｜回廊听风"
+[13.1.0]
+- marker "中段 B｜回廊听风"
 
-[17.1.0]
-- marker "主题再现｜御苑清晏"
+[21.1.0]
+- marker "主题再现 A'｜清风过竹"
 
-[23.1.0]
+[29.1.0]
 - marker "尾声｜归于静庭"
 
-[25.1.0]
+[33.1.0]
 - end_of_track
 
 
-# Track 2 — Bamboo flute: main melody
+# Track 2 — Flute: lyrical pentatonic lead
 
 @track flute channel=1
 
 [1.1.0]
 - program_change 1.73
-- cc 1.7.88
-- cc 1.11.86
-- cc 1.10.60
-- cc 1.91.42
-- note_on 1.D5 68 1.5b
-
-[1.3.0]
-- note_on 1.A4 62 0.8b
-
-[1.4.0]
-- note_on 1.D5 66 0.9b
-
-[2.1.0]
-- note_on 1.E5 68 1.8b
-
-[2.3.0]
-- note_on 1.F#5 70 0.8b
-
-[2.4.0]
-- note_on 1.E5 64 0.8b
+- cc 1.7.84
+- cc 1.11.88
+- cc 1.10.58
+- cc 1.91.48
 
 [3.1.0]
-- note_on 1.D5 68 1.8b
+- note_on 1.A4 58 1b
+
+[3.2.0]
+- note_on 1.D5 62 1b
 
 [3.3.0]
-- note_on 1.B4 62 0.8b
-
-[3.4.0]
-- note_on 1.A4 60 0.8b
-
-[4.1.0]
-- note_on 1.F#4 60 0.8b
-
-[4.2.0]
-- note_on 1.A4 64 0.8b
-
-[4.3.0]
-- note_on 1.D5 68 1.8b
-
-[5.1.0]
-- note_on 1.F#5 70 1b
-
-[5.2.0]
-- note_on 1.A5 73 1b
-
-[5.3.0]
-- note_on 1.B5 72 1.5b
-
-[5.4.240]
-- note_on 1.A5 66 0.7b
-
-[6.1.0]
-- note_on 1.F#5 68 1b
-
-[6.2.0]
 - note_on 1.E5 64 1b
 
-[6.3.0]
-- note_on 1.D5 68 1.8b
-
-[7.1.0]
-- note_on 1.E5 66 1b
-
-[7.2.0]
-- note_on 1.F#5 69 1b
-
-[7.3.0]
-- note_on 1.A5 72 1.8b
-
-[8.1.0]
-- note_on 1.B4 62 1b
-
-[8.2.0]
-- note_on 1.A4 60 1b
-
-[8.3.0]
-- note_on 1.D5 66 1.8b
-
-[9.1.0]
-- note_on 1.A4 62 0.9b
-
-[9.2.0]
-- note_on 1.D5 67 0.9b
-
-[9.3.0]
-- note_on 1.E5 68 0.9b
-
-[9.4.0]
-- note_on 1.F#5 70 0.9b
-
-[10.1.0]
-- note_on 1.A5 73 1.7b
-
-[10.3.0]
-- note_on 1.F#5 68 0.9b
-
-[10.4.0]
-- note_on 1.E5 64 0.9b
-
-[11.1.0]
-- note_on 1.D5 67 1.4b
-
-[11.2.240]
-- note_on 1.B4 62 0.7b
-
-[11.3.0]
-- note_on 1.A4 60 0.9b
-
-[11.4.0]
-- note_on 1.D5 66 0.9b
-
-[12.1.0]
-- note_on 1.E5 66 0.9b
-
-[12.2.0]
-- note_on 1.F#5 68 0.9b
-
-[12.3.0]
-- note_on 1.A5 72 1.8b
-
-[13.1.0]
-- note_on 1.B5 72 1b
-
-[13.2.0]
-- note_on 1.A5 68 1b
-
-[13.3.0]
-- note_on 1.F#5 68 1.8b
-
-[14.1.0]
-- note_on 1.E5 65 1.5b
-
-[14.3.0]
-- note_on 1.D5 66 0.8b
-
-[14.4.0]
-- note_on 1.B4 60 0.8b
-
-[15.1.0]
-- note_on 1.D5 66 1.8b
-
-[15.3.0]
-- note_on 1.E5 65 0.8b
-
-[15.4.0]
-- note_on 1.F#5 68 0.8b
-
-[16.1.0]
-- note_on 1.A5 71 1.8b
-
-[16.3.0]
-- note_on 1.F#5 65 0.8b
-
-[16.4.0]
-- note_on 1.D5 64 0.8b
-
-[17.1.0]
-- note_on 1.D5 64 1.5b
-
-[17.3.0]
-- note_on 1.A4 58 0.8b
-
-[17.4.0]
-- note_on 1.D5 62 0.9b
-
-[18.1.0]
-- note_on 1.E5 64 1.8b
-
-[18.3.0]
-- note_on 1.F#5 66 0.8b
-
-[18.4.0]
-- note_on 1.E5 60 0.8b
-
-[19.1.0]
-- note_on 1.D5 64 1.8b
-
-[19.3.0]
-- note_on 1.B4 58 0.8b
-
-[19.4.0]
-- note_on 1.A4 56 0.8b
-
-[20.1.0]
-- note_on 1.F#4 56 0.8b
-
-[20.2.0]
-- note_on 1.A4 60 0.8b
-
-[20.3.0]
-- note_on 1.D5 64 1.8b
-
-[21.1.0]
-- note_on 1.F#5 65 1b
-
-[21.2.0]
-- note_on 1.A5 68 1b
-
-[21.3.0]
-- note_on 1.B5 66 1.5b
-
-[21.4.240]
-- note_on 1.A5 60 0.7b
-
-[22.1.0]
+[3.4.0]
 - note_on 1.F#5 62 1b
 
+[4.1.0]
+- note_on 1.E5 61 1b
+
+[4.2.0]
+- note_on 1.D5 63 2b
+
+[4.4.0]
+- note_on 1.A4 56 1b
+
+[5.1.0]
+- note_on 1.D5 68 1b
+
+[5.2.0]
+- note_on 1.F#5 70 1b
+
+[5.3.0]
+- note_on 1.A5 73 1b
+
+[5.4.0]
+- note_on 1.B5 70 1b
+
+[6.1.0]
+- note_on 1.A5 72 1b
+
+[6.2.0]
+- note_on 1.F#5 69 1b
+
+[6.3.0]
+- note_on 1.E5 66 1b
+
+[6.4.0]
+- note_on 1.D5 67 1b
+
+[7.1.0]
+- note_on 1.E5 65 0.75b
+
+[7.1.360]
+- note_on 1.F#5 68 0.75b
+
+[7.2.240]
+- note_on 1.A5 73 1.5b
+
+[7.4.0]
+- note_on 1.F#5 67 1b
+
+[8.1.0]
+- note_on 1.E5 65 1b
+
+[8.2.0]
+- note_on 1.D5 68 2b
+
+[8.4.0]
+- note_on 1.A4 59 1b
+
+[9.1.0]
+- note_on 1.A4 61 1b
+
+[9.2.0]
+- note_on 1.D5 66 1b
+
+[9.3.0]
+- note_on 1.E5 68 1b
+
+[9.4.0]
+- note_on 1.F#5 70 1b
+
+[10.1.0]
+- note_on 1.A5 74 1.5b
+
+[10.2.240]
+- note_on 1.F#5 68 0.5b
+
+[10.3.0]
+- note_on 1.E5 66 1b
+
+[10.4.0]
+- note_on 1.D5 67 1b
+
+[11.1.0]
+- note_on 1.B4 62 1b
+
+[11.2.0]
+- note_on 1.D5 66 1b
+
+[11.3.0]
+- note_on 1.F#5 70 1b
+
+[11.4.0]
+- note_on 1.A5 72 1b
+
+[12.1.0]
+- note_on 1.F#5 69 1b
+
+[12.2.0]
+- note_on 1.E5 65 1b
+
+[12.3.0]
+- note_on 1.D5 68 2b
+
+[13.1.0]
+- note_on 1.F#5 63 1b
+
+[13.2.0]
+- note_on 1.E5 61 1b
+
+[13.3.0]
+- note_on 1.D5 62 1b
+
+[13.4.0]
+- note_on 1.B4 57 1b
+
+[14.1.0]
+- note_on 1.D5 61 1b
+
+[14.2.0]
+- note_on 1.E5 63 1b
+
+[14.3.0]
+- note_on 1.F#5 66 2b
+
+[15.1.0]
+- note_on 1.A5 68 1b
+
+[15.2.0]
+- note_on 1.B5 69 1b
+
+[15.3.0]
+- note_on 1.A5 66 1b
+
+[15.4.0]
+- note_on 1.F#5 64 1b
+
+[16.1.0]
+- note_on 1.E5 62 2b
+
+[16.3.0]
+- note_on 1.D5 60 2b
+
+[17.1.0]
+- note_on 1.B4 59 1b
+
+[17.2.0]
+- note_on 1.D5 62 1b
+
+[17.3.0]
+- note_on 1.E5 64 1b
+
+[17.4.0]
+- note_on 1.F#5 66 1b
+
+[18.1.0]
+- note_on 1.A5 69 2b
+
+[18.3.0]
+- note_on 1.F#5 64 1b
+
+[18.4.0]
+- note_on 1.E5 61 1b
+
+[19.1.0]
+- note_on 1.D5 62 1b
+
+[19.2.0]
+- note_on 1.B4 58 1b
+
+[19.3.0]
+- note_on 1.A4 56 1b
+
+[19.4.0]
+- note_on 1.F#4 54 1b
+
+[20.1.0]
+- note_on 1.A4 57 2b
+
+[20.3.0]
+- note_on 1.D5 61 2b
+
+[21.1.0]
+- note_on 1.D5 70 1b
+
+[21.2.0]
+- note_on 1.F#5 73 1b
+
+[21.3.0]
+- note_on 1.A5 76 1b
+
+[21.4.0]
+- note_on 1.B5 74 1b
+
+[22.1.0]
+- note_on 1.D6 77 1b
+
 [22.2.0]
-- note_on 1.E5 60 1b
+- note_on 1.B5 73 1b
 
 [22.3.0]
-- note_on 1.D5 62 1.8b
+- note_on 1.A5 72 1b
+
+[22.4.0]
+- note_on 1.F#5 69 1b
 
 [23.1.0]
-- note_on 1.E5 58 1.5b
+- note_on 1.A5 74 1b
+
+[23.2.0]
+- note_on 1.F#5 70 1b
 
 [23.3.0]
-- note_on 1.D5 58 0.8b
+- note_on 1.E5 67 1b
 
 [23.4.0]
-- note_on 1.B4 54 0.8b
+- note_on 1.D5 68 1b
 
 [24.1.0]
-- note_on 1.A4 52 1.5b
+- note_on 1.B4 62 1b
+
+[24.2.0]
+- note_on 1.D5 66 1b
 
 [24.3.0]
-- note_on 1.D5 55 1b
+- note_on 1.E5 68 2b
 
 [25.1.0]
+- note_on 1.F#5 72 1b
+
+[25.2.0]
+- note_on 1.A5 75 1b
+
+[25.3.0]
+- note_on 1.B5 76 1b
+
+[25.4.0]
+- note_on 1.A5 73 1b
+
+[26.1.0]
+- note_on 1.F#5 70 1b
+
+[26.2.0]
+- note_on 1.E5 67 1b
+
+[26.3.0]
+- note_on 1.D5 69 2b
+
+[27.1.0]
+- note_on 1.E5 67 1b
+
+[27.2.0]
+- note_on 1.F#5 70 1b
+
+[27.3.0]
+- note_on 1.A5 74 1b
+
+[27.4.0]
+- note_on 1.F#5 69 1b
+
+[28.1.0]
+- note_on 1.E5 65 1b
+
+[28.2.0]
+- note_on 1.D5 68 3b
+
+[29.1.0]
+- note_on 1.B4 58 1b
+
+[29.2.0]
+- note_on 1.A4 56 1b
+
+[29.3.0]
+- note_on 1.F#4 53 1b
+
+[29.4.0]
+- note_on 1.A4 56 1b
+
+[30.1.0]
+- note_on 1.D5 60 2b
+
+[30.3.0]
+- note_on 1.B4 55 1b
+
+[30.4.0]
+- note_on 1.A4 53 1b
+
+[31.1.0]
+- note_on 1.F#4 52 1b
+
+[31.2.0]
+- note_on 1.A4 55 1b
+
+[31.3.0]
+- note_on 1.D5 60 2b
+
+[32.1.0]
+- note_on 1.D5 54 4b
+
+[33.1.0]
 - end_of_track
 
 
-# Track 3 — Koto: delicate, widely spaced plucked figures
+# Track 3 — Koto: flowing but spacious plucked patterns
 
 @track koto channel=2
 
 [1.1.0]
 - program_change 2.107
-- cc 2.7.76
-- cc 2.10.72
-- cc 2.91.48
-- note_on 2.D4 48 0.65b
+- cc 2.7.72
+- cc 2.11.80
+- cc 2.10.76
+- cc 2.91.58
 
-[1.2.240]
-- note_on 2.A4 43 0.45b
+[1.1.0]
+- note_on 2.D4 43 0.45b
 
-[1.4.0]
-- note_on 2.F#4 45 0.65b
+[1.3.240]
+- note_on 2.F#4 39 0.45b
 
 [2.1.0]
-- note_on 2.B3 47 0.65b
+- note_on 2.D4 43 0.45b
 
-[2.2.240]
-- note_on 2.F#4 42 0.45b
-
-[2.4.0]
-- note_on 2.D4 44 0.65b
+[2.3.240]
+- note_on 2.F#4 39 0.45b
 
 [3.1.0]
-- note_on 2.G3 47 0.65b
+- note_on 2.B3 43 0.45b
 
-[3.2.240]
-- note_on 2.D4 42 0.45b
-
-[3.4.0]
-- note_on 2.B3 44 0.65b
+[3.3.240]
+- note_on 2.D4 39 0.45b
 
 [4.1.0]
-- note_on 2.A3 46 0.65b
+- note_on 2.B3 43 0.45b
 
-[4.2.240]
-- note_on 2.E4 42 0.45b
-
-[4.4.0]
-- note_on 2.D4 44 0.65b
+[4.3.240]
+- note_on 2.D4 39 0.45b
 
 [5.1.0]
-- note_on 2.D4 48 0.65b
+- note_on 2.G3 47 0.45b
 
 [5.2.240]
-- note_on 2.A4 43 0.45b
+- note_on 2.B3 42 0.45b
 
-[5.4.0]
-- note_on 2.F#4 45 0.65b
+[5.3.240]
+- note_on 2.D4 44 0.45b
+
+[5.4.240]
+- note_on 2.F#4 38 0.45b
 
 [6.1.0]
-- note_on 2.F#3 46 0.65b
+- note_on 2.G3 47 0.45b
 
 [6.2.240]
-- note_on 2.D4 42 0.45b
+- note_on 2.B3 42 0.45b
 
-[6.4.0]
-- note_on 2.A3 44 0.65b
+[6.3.240]
+- note_on 2.D4 44 0.45b
+
+[6.4.240]
+- note_on 2.F#4 38 0.45b
 
 [7.1.0]
-- note_on 2.G3 47 0.65b
+- note_on 2.A3 47 0.45b
 
 [7.2.240]
 - note_on 2.D4 42 0.45b
 
-[7.4.0]
-- note_on 2.B3 44 0.65b
+[7.3.240]
+- note_on 2.E4 44 0.45b
+
+[7.4.240]
+- note_on 2.A4 38 0.45b
 
 [8.1.0]
-- note_on 2.A3 46 0.65b
+- note_on 2.A3 47 0.45b
 
 [8.2.240]
-- note_on 2.E4 42 0.45b
+- note_on 2.D4 42 0.45b
 
-[8.4.0]
-- note_on 2.D4 44 0.65b
+[8.3.240]
+- note_on 2.E4 44 0.45b
+
+[8.4.240]
+- note_on 2.A4 38 0.45b
 
 [9.1.0]
-- note_on 2.B3 46 0.65b
+- note_on 2.F#3 47 0.45b
 
 [9.2.240]
-- note_on 2.F#4 42 0.45b
+- note_on 2.D4 42 0.45b
 
-[9.4.0]
-- note_on 2.D4 44 0.65b
+[9.3.240]
+- note_on 2.A3 44 0.45b
+
+[9.4.240]
+- note_on 2.E4 38 0.45b
 
 [10.1.0]
-- note_on 2.G3 47 0.65b
+- note_on 2.F#3 47 0.45b
 
 [10.2.240]
 - note_on 2.D4 42 0.45b
 
-[10.4.0]
-- note_on 2.B3 44 0.65b
+[10.3.240]
+- note_on 2.A3 44 0.45b
+
+[10.4.240]
+- note_on 2.E4 38 0.45b
 
 [11.1.0]
-- note_on 2.D4 47 0.65b
+- note_on 2.E3 47 0.45b
 
 [11.2.240]
-- note_on 2.A4 42 0.45b
+- note_on 2.G3 42 0.45b
 
-[11.4.0]
-- note_on 2.F#4 44 0.65b
+[11.3.240]
+- note_on 2.B3 44 0.45b
 
-[12.1.0]
-- note_on 2.A3 45 0.65b
-
-[12.2.240]
-- note_on 2.E4 42 0.45b
-
-[12.4.0]
-- note_on 2.D4 43 0.65b
-
-[13.1.0]
-- note_on 2.G3 46 0.65b
-
-[13.2.240]
-- note_on 2.D4 42 0.45b
-
-[13.4.0]
-- note_on 2.B3 43 0.65b
-
-[14.1.0]
-- note_on 2.D4 47 0.65b
-
-[14.2.240]
-- note_on 2.A4 42 0.45b
-
-[14.4.0]
-- note_on 2.F#4 44 0.65b
-
-[15.1.0]
-- note_on 2.E3 46 0.65b
-
-[15.2.240]
-- note_on 2.B3 42 0.45b
-
-[15.4.0]
-- note_on 2.G3 43 0.65b
-
-[16.1.0]
-- note_on 2.A3 45 0.65b
-
-[16.2.240]
-- note_on 2.E4 41 0.45b
-
-[16.4.0]
-- note_on 2.D4 43 0.65b
-
-[17.1.0]
-- note_on 2.D4 44 0.65b
-
-[17.2.240]
-- note_on 2.A4 40 0.45b
-
-[17.4.0]
-- note_on 2.F#4 42 0.65b
-
-[18.1.0]
-- note_on 2.B3 43 0.65b
-
-[18.2.240]
-- note_on 2.F#4 39 0.45b
-
-[18.4.0]
-- note_on 2.D4 41 0.65b
-
-[19.1.0]
-- note_on 2.G3 44 0.65b
-
-[19.2.240]
-- note_on 2.D4 39 0.45b
-
-[19.4.0]
-- note_on 2.B3 41 0.65b
-
-[20.1.0]
-- note_on 2.A3 43 0.65b
-
-[20.2.240]
-- note_on 2.E4 39 0.45b
-
-[20.4.0]
-- note_on 2.D4 41 0.65b
-
-[21.1.0]
-- note_on 2.D4 43 0.65b
-
-[21.2.240]
-- note_on 2.A4 39 0.45b
-
-[21.4.0]
-- note_on 2.F#4 41 0.65b
-
-[22.1.0]
-- note_on 2.G3 42 0.65b
-
-[22.2.240]
+[11.4.240]
 - note_on 2.D4 38 0.45b
 
-[22.4.0]
-- note_on 2.B3 40 0.65b
+[12.1.0]
+- note_on 2.E3 47 0.45b
 
-[23.1.0]
-- note_on 2.A3 40 0.65b
+[12.2.240]
+- note_on 2.G3 42 0.45b
 
-[23.2.240]
+[12.3.240]
+- note_on 2.B3 44 0.45b
+
+[12.4.240]
+- note_on 2.D4 38 0.45b
+
+[13.1.0]
+- note_on 2.G3 43 0.45b
+
+[13.3.0]
+- note_on 2.B3 39 0.45b
+
+[13.4.240]
+- note_on 2.D4 36 0.45b
+
+[14.1.0]
+- note_on 2.G3 43 0.45b
+
+[14.3.0]
+- note_on 2.B3 39 0.45b
+
+[14.4.240]
+- note_on 2.D4 36 0.45b
+
+[15.1.0]
+- note_on 2.A3 43 0.45b
+
+[15.3.0]
+- note_on 2.D4 39 0.45b
+
+[15.4.240]
 - note_on 2.E4 36 0.45b
 
-[23.4.0]
-- note_on 2.D4 38 0.65b
+[16.1.0]
+- note_on 2.A3 43 0.45b
+
+[16.3.0]
+- note_on 2.D4 39 0.45b
+
+[16.4.240]
+- note_on 2.E4 36 0.45b
+
+[17.1.0]
+- note_on 2.B3 43 0.45b
+
+[17.3.0]
+- note_on 2.D4 39 0.45b
+
+[17.4.240]
+- note_on 2.F#4 36 0.45b
+
+[18.1.0]
+- note_on 2.B3 43 0.45b
+
+[18.3.0]
+- note_on 2.D4 39 0.45b
+
+[18.4.240]
+- note_on 2.F#4 36 0.45b
+
+[19.1.0]
+- note_on 2.G3 43 0.45b
+
+[19.3.0]
+- note_on 2.B3 39 0.45b
+
+[19.4.240]
+- note_on 2.D4 36 0.45b
+
+[20.1.0]
+- note_on 2.G3 43 0.45b
+
+[20.3.0]
+- note_on 2.B3 39 0.45b
+
+[20.4.240]
+- note_on 2.D4 36 0.45b
+
+[21.1.0]
+- note_on 2.F#3 47 0.45b
+
+[21.2.240]
+- note_on 2.D4 42 0.45b
+
+[21.3.240]
+- note_on 2.A3 44 0.45b
+
+[21.4.240]
+- note_on 2.E4 38 0.45b
+
+[22.1.0]
+- note_on 2.F#3 47 0.45b
+
+[22.2.240]
+- note_on 2.D4 42 0.45b
+
+[22.3.240]
+- note_on 2.A3 44 0.45b
+
+[22.4.240]
+- note_on 2.E4 38 0.45b
+
+[23.1.0]
+- note_on 2.E3 47 0.45b
+
+[23.2.240]
+- note_on 2.G3 42 0.45b
+
+[23.3.240]
+- note_on 2.B3 44 0.45b
+
+[23.4.240]
+- note_on 2.D4 38 0.45b
 
 [24.1.0]
-- note_on 2.D4 36 1.2b
+- note_on 2.E3 47 0.45b
 
-[24.3.0]
-- note_on 2.A4 32 1b
+[24.2.240]
+- note_on 2.G3 42 0.45b
+
+[24.3.240]
+- note_on 2.B3 44 0.45b
+
+[24.4.240]
+- note_on 2.D4 38 0.45b
 
 [25.1.0]
+- note_on 2.D4 47 0.45b
+
+[25.2.240]
+- note_on 2.F#4 42 0.45b
+
+[25.3.240]
+- note_on 2.A4 44 0.45b
+
+[25.4.240]
+- note_on 2.E5 38 0.45b
+
+[26.1.0]
+- note_on 2.D4 47 0.45b
+
+[26.2.240]
+- note_on 2.F#4 42 0.45b
+
+[26.3.240]
+- note_on 2.A4 44 0.45b
+
+[26.4.240]
+- note_on 2.E5 38 0.45b
+
+[27.1.0]
+- note_on 2.G3 47 0.45b
+
+[27.2.240]
+- note_on 2.B3 42 0.45b
+
+[27.3.240]
+- note_on 2.D4 44 0.45b
+
+[27.4.240]
+- note_on 2.F#4 38 0.45b
+
+[28.1.0]
+- note_on 2.G3 47 0.45b
+
+[28.2.240]
+- note_on 2.B3 42 0.45b
+
+[28.3.240]
+- note_on 2.D4 44 0.45b
+
+[28.4.240]
+- note_on 2.F#4 38 0.45b
+
+[29.1.0]
+- note_on 2.A3 36 0.45b
+
+[30.1.0]
+- note_on 2.D4 36 0.45b
+
+[30.3.240]
+- note_on 2.E4 36 0.45b
+
+[31.1.0]
+- note_on 2.D4 36 0.45b
+
+[32.1.0]
+- note_on 2.F#4 36 0.45b
+
+[32.3.240]
+- note_on 2.A4 36 0.45b
+
+[33.1.0]
 - end_of_track
 
 
-# Track 4 — Strings: a warm harmonic floor
+# Track 4 — Strings: slow harmonic bed with smooth two-bar changes
 
 @track strings channel=3
 
 [1.1.0]
 - program_change 3.48
-- cc 3.7.48
-- cc 3.11.54
-- cc 3.10.58
-- cc 3.91.62
-- note_on 3.D3 36 16b
+- cc 3.7.42
+- cc 3.11.58
+- cc 3.10.60
+- cc 3.91.66
+
+[1.1.0]
+- note_on 3.D3 34 7.8b
 [@]
-- note_on 3.A3 33 16b
+- note_on 3.A3 30 7.8b
 [@]
-- note_on 3.E4 31 16b
+- note_on 3.E4 31 7.8b
 [@]
-- note_on 3.F#4 32 16b
+- note_on 3.F#4 32 7.8b
+# Dadd9
+
+[3.1.0]
+- note_on 3.B2 34 7.8b
+[@]
+- note_on 3.F#3 30 7.8b
+[@]
+- note_on 3.A3 31 7.8b
+[@]
+- note_on 3.D4 32 7.8b
+# Bm7
 
 [5.1.0]
-- note_on 3.B2 34 16b
+- note_on 3.G2 34 7.8b
 [@]
-- note_on 3.F#3 31 16b
+- note_on 3.D3 30 7.8b
 [@]
-- note_on 3.A3 30 16b
+- note_on 3.F#3 31 7.8b
 [@]
-- note_on 3.D4 31 16b
+- note_on 3.B3 32 7.8b
+# Gmaj7
+
+[7.1.0]
+- note_on 3.A2 34 7.8b
+[@]
+- note_on 3.E3 30 7.8b
+[@]
+- note_on 3.A3 31 7.8b
+[@]
+- note_on 3.D4 32 7.8b
+# Asus4
 
 [9.1.0]
-- note_on 3.G2 34 16b
+- note_on 3.F#2 34 7.8b
 [@]
-- note_on 3.D3 31 16b
+- note_on 3.A3 30 7.8b
 [@]
-- note_on 3.E3 30 16b
+- note_on 3.D4 31 7.8b
 [@]
-- note_on 3.B3 31 16b
+- note_on 3.E4 32 7.8b
+# D/F#
+
+[11.1.0]
+- note_on 3.E2 34 7.8b
+[@]
+- note_on 3.B2 30 7.8b
+[@]
+- note_on 3.D3 31 7.8b
+[@]
+- note_on 3.G3 32 7.8b
+# Em7
 
 [13.1.0]
-- note_on 3.A2 34 16b
+- note_on 3.G2 34 7.8b
 [@]
-- note_on 3.E3 31 16b
+- note_on 3.D3 30 7.8b
 [@]
-- note_on 3.A3 30 16b
+- note_on 3.F#3 31 7.8b
 [@]
-- note_on 3.D4 31 16b
+- note_on 3.B3 32 7.8b
+# Gmaj7
+
+[15.1.0]
+- note_on 3.A2 34 7.8b
+[@]
+- note_on 3.E3 30 7.8b
+[@]
+- note_on 3.A3 31 7.8b
+[@]
+- note_on 3.D4 32 7.8b
+# Asus4
 
 [17.1.0]
-- note_on 3.G2 32 16b
+- note_on 3.B2 34 7.8b
 [@]
-- note_on 3.D3 29 16b
+- note_on 3.F#3 30 7.8b
 [@]
-- note_on 3.E3 28 16b
+- note_on 3.A3 31 7.8b
 [@]
-- note_on 3.B3 29 16b
+- note_on 3.D4 32 7.8b
+# Bm7
+
+[19.1.0]
+- note_on 3.G2 34 7.8b
+[@]
+- note_on 3.D3 30 7.8b
+[@]
+- note_on 3.F#3 31 7.8b
+[@]
+- note_on 3.B3 32 7.8b
+# Gmaj7
 
 [21.1.0]
-- note_on 3.D3 30 16b
+- note_on 3.F#2 34 7.8b
 [@]
-- note_on 3.A3 27 16b
+- note_on 3.A3 30 7.8b
 [@]
-- note_on 3.B3 26 16b
+- note_on 3.D4 31 7.8b
 [@]
-- note_on 3.E4 28 16b
+- note_on 3.E4 32 7.8b
+# D/F#
+
+[23.1.0]
+- note_on 3.E2 34 7.8b
+[@]
+- note_on 3.B2 30 7.8b
+[@]
+- note_on 3.D3 31 7.8b
+[@]
+- note_on 3.G3 32 7.8b
+# Em7
 
 [25.1.0]
+- note_on 3.D3 34 7.8b
+[@]
+- note_on 3.A3 30 7.8b
+[@]
+- note_on 3.E4 31 7.8b
+[@]
+- note_on 3.F#4 32 7.8b
+# Dadd9
+
+[27.1.0]
+- note_on 3.G2 34 7.8b
+[@]
+- note_on 3.D3 30 7.8b
+[@]
+- note_on 3.F#3 31 7.8b
+[@]
+- note_on 3.B3 32 7.8b
+# Gmaj7
+
+[29.1.0]
+- note_on 3.A2 34 7.8b
+[@]
+- note_on 3.E3 30 7.8b
+[@]
+- note_on 3.A3 31 7.8b
+[@]
+- note_on 3.D4 32 7.8b
+# Asus4
+
+[31.1.0]
+- note_on 3.D3 34 7.8b
+[@]
+- note_on 3.A3 30 7.8b
+[@]
+- note_on 3.E4 31 7.8b
+[@]
+- note_on 3.F#4 32 7.8b
+# Dadd9
+
+[33.1.0]
 - end_of_track
 
 
-# Track 5 — Harp: occasional reflections on the water
+# Track 5 — Harp: occasional high reflections, never competing with the flute
 
 @track harp channel=4
 
 [1.1.0]
 - program_change 4.46
-- cc 4.7.42
-- cc 4.10.82
-- cc 4.91.64
-- note_on 4.A5 36 0.7b
+- cc 4.7.54
+- cc 4.11.68
+- cc 4.10.88
+- cc 4.91.72
 
-[1.3.0]
-- note_on 4.D6 34 0.7b
+[1.2.0]
+- note_on 4.A5 34 0.65b
 
-[2.1.0]
-- note_on 4.F#5 33 0.7b
+[3.3.240]
+- note_on 4.F#5 34 0.65b
 
-[4.3.0]
-- note_on 4.A5 34 0.7b
+[5.2.0]
+- note_on 4.D6 34 0.65b
 
-[5.1.0]
-- note_on 4.D6 36 0.7b
+[5.4.240]
+- note_on 4.A5 29 0.4b
 
-[5.3.0]
-- note_on 4.F#6 34 0.7b
+[7.3.240]
+- note_on 4.A5 34 0.65b
 
-[8.3.0]
-- note_on 4.A5 31 0.7b
+[9.2.0]
+- note_on 4.F#5 34 0.65b
 
-[9.1.0]
-- note_on 4.B5 33 0.7b
+[9.4.240]
+- note_on 4.D6 29 0.4b
 
-[9.3.0]
-- note_on 4.D6 31 0.7b
+[11.3.240]
+- note_on 4.B5 34 0.65b
 
-[12.3.0]
-- note_on 4.A5 30 0.7b
+[13.2.0]
+- note_on 4.D6 34 0.65b
 
-[13.1.0]
-- note_on 4.B5 33 0.7b
+[13.4.240]
+- note_on 4.F#5 29 0.4b
 
-[13.3.0]
-- note_on 4.E6 31 0.7b
+[15.3.240]
+- note_on 4.A5 34 0.65b
 
-[16.3.0]
-- note_on 4.A5 28 0.7b
+[17.2.0]
+- note_on 4.F#5 34 0.65b
 
-[17.1.0]
-- note_on 4.A5 30 0.7b
+[17.4.240]
+- note_on 4.A5 29 0.4b
 
-[17.3.0]
-- note_on 4.D6 28 0.7b
+[19.3.240]
+- note_on 4.D6 34 0.65b
 
-[20.3.0]
-- note_on 4.A5 26 0.7b
+[21.2.0]
+- note_on 4.A5 34 0.65b
 
-[21.1.0]
-- note_on 4.F#5 28 0.7b
+[21.4.240]
+- note_on 4.D6 29 0.4b
 
-[21.3.0]
-- note_on 4.A5 26 0.7b
+[23.3.240]
+- note_on 4.B5 34 0.65b
 
-[24.1.0]
-- note_on 4.D6 24 1b
+[25.2.0]
+- note_on 4.D6 34 0.65b
 
-[25.1.0]
+[25.4.240]
+- note_on 4.A5 29 0.4b
+
+[27.3.240]
+- note_on 4.A5 34 0.65b
+
+[29.2.0]
+- note_on 4.E5 27 0.65b
+
+[31.3.240]
+- note_on 4.D6 27 0.65b
+
+[33.1.0]
 - end_of_track
