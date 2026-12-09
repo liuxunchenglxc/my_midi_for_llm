@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("MOSS_BUILD_DIR", str(ROOT / "build")))
 AUDIO = Path(os.environ.get("MOSS_AUDIO_PATH", str(BUILD / "imperial_garden.flac")))
 AUDIO_WAV = BUILD / "music_review_input.wav"
+MIDI = BUILD / "imperial_garden.mid"
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
 BUILD_REPORT = BUILD / "report.json"
@@ -55,9 +56,7 @@ MIN_MODEL_BYTES = {
 }
 CPU_THREADS = 4
 
-PROMPT = "You are an evidence-driven listening analyst for MIDI-based music production. Analyse the supplied audio and identify only the most useful, audible, actionable improvements.\n\nIMPORTANT: THIS IS A SYNTHESIZED MIDI RENDER, NOT A LIVE RECORDING.\nThe verified source/render context is appended after these instructions. The audio was produced by rendering MIDI through FluidSynth with a General MIDI SoundFont. The model input is a mono downmix. There is no live pianist, cellist, violinist, microphone, preamplifier, acoustic recording room, or recorded piano pedal performance.\n\nHOW TO USE THE VERIFIED CONTEXT\n- The track inventory, MIDI note counts, GM program assignments, scale validation and section timeline come from the current build report and MMD source. They are authoritative about what was encoded in the MIDI, not about what is perceptually audible.\n- A MIDI track can exist while being too quiet, masked, or timbrally difficult to distinguish. If you cannot clearly hear a listed part, say \"not clearly distinguishable in the rendered mix\" or \"possibly masked\"; never claim that the track is absent from the source.\n- Do not refer to an imaginary \"basic description\", \"track description\", score notes, or prior listening report. Only the verified context below is available.\n- Use the supplied section timeline to anchor approximate timestamps. Do not invent exact timestamps or claim greater precision than the audio supports.\n- Do not repeat tempo, scale, pitch, key, chord or note-count facts as if you inferred them by ear. The build report has already verified the MIDI facts; focus on the rendered sound.\n\nRENDER-AWARE DIAGNOSTIC RULES\n- Evaluate audible balance, masking, register overlap, melodic prominence, phrase shape, texture density, entrances and exits, note length, articulation, velocity/expression balance, GM patch suitability, and the ending.\n- Suggestions must be implementable in this project's MMD/MIDI workflow: small changes to note velocity, CC7/CC11 expression, register, voicing, note density, note duration, event timing, track entrances/exits, or GM program choice.\n- If timing looseness would help, describe a specific, modest MIDI event-timing adjustment. Do not describe a human performer adding rubato.\n- If dynamics need shaping, describe MIDI velocity or controller changes. Do not attribute them to a pianist's touch, bowing, breathing or physical technique.\n- Do not recommend microphone placement, preamps, acoustic treatment, recording-room changes, piano pedals, or live-performance technique. Those are not part of this rendering process.\n- Do not recommend EQ, compression, reverb plugins or mastering changes unless you can tie the proposal to a processing control that is actually available in this repository. A perceived thin or bright timbre may be a GM SoundFont/patch characteristic; label that uncertainty instead of inventing a recording-chain fault.\n- The model receives mono audio. Do not describe left/right position, stereo width, panning, or stereo imaging.\n- Never claim you inspected a waveform, spectrogram, score, or MIDI unless that material is explicitly included in the verified context. Do not claim repeated listening or measurement you did not perform.\n- Separate audible fact, interpretation, and subjective preference. Name an instrument only when its timbre is reasonably identifiable; otherwise describe register, attack, sustain and musical role.\n- Do not force three criticisms. If no reliable change is supported, say so.\n\nOUTPUT LANGUAGE: Simplified Chinese.\n\nOUTPUT FORMAT\n一、整体听感\n用两三句话概括实际听到的主要声音、前景声部、织体和段落变化。\n\n二、声部可辨识度\n逐一检查已列出的 MIDI 声部。每项使用以下一种状态：清晰可辨、可辨但偏弱、与其他声部混杂、未能可靠辨识。给出简短的听觉依据；不要把“未能辨识”写成“源文件不存在”。\n\n三、最值得尝试的 MMD 修改\n最多三项，按预期听感收益排序。每项必须写：\n- 位置：优先使用已提供的段落名和近似 mm:ss 时间范围。\n- 可复听现象：描述音频中实际出现的声音。\n- 判断：说明可能属于声部平衡、遮蔽、音区、音色、节奏、织体、段落衔接或尾声问题。\n- 最小改动：指出要调整的 MIDI 声部及方向；优先给相对变化，不要凭空编造音符或控制器的当前数值。\n- 预期作用：说明怎样改善可辨识度、层次或段落推进。\n- 置信度：高 / 中 / 低，并说明不确定性。\n\n四、值得保留的部分\n最多指出两项，必须对应清楚的听觉证据。\n\n五、无法可靠判断的内容\n列出单声道输入、GM 音色相似性、混音遮蔽或其他输入限制导致的判断边界。\n\n最终一致性检查：\n- 不要在整体听感中说结尾自然淡出，又在修改建议中无证据地说结尾硬切。\n- 不要把音色库合成音误写成真实钢琴录音。\n- 不要把 MIDI 中存在但听不清的声部说成不存在。\n- 每条修改建议都必须对应前面描述的听觉现象；没有证据就不提出。"
-
-GM_PROGRAM_NAMES = {
+PROMPT = "You are a critical listening analyst for music rendered from a verified MIDI arrangement. Your task is to compare the audible result with the supplied source facts, then recommend only small, valid, directly actionable MMD edits.\n\nTHIS IS NOT A LIVE RECORDING.\nThe audio is a FluidSynth render of the current MIDI file using the FluidR3 GM SoundFont. The model receives a 16 kHz mono downmix. There was no live performer, microphone, preamplifier, acoustic recording room, piano pedal, or live performance technique.\n\nSOURCE FACTS ARE AUTHORITATIVE.\nThe context appended below is extracted from the exact MIDI and MMD used for this render. It includes:\n- Exact active tracks and note counts.\n- The GM sound assigned to each track.\n- The bars and sections in which each track actually has notes.\n- Pitch range, note velocity range and controller ranges.\n- The composition's declared role for each section.\n- The validated allowed pitch classes.\n\nThe source facts describe what was encoded. The audio alone determines what is perceptually prominent or masked. Do not confuse those two kinds of evidence.\n\nNON-NEGOTIABLE SOURCE CONSTRAINTS\n1. The only allowed pitch classes are D, E, F#, A and B. Every pitched track has already passed this validation. Do not propose G, G#, C#, F, C, or any other pitch class. Do not invent chord names or passing notes. If you propose adding or changing notes, spell out their pitch classes and confirm they all belong to D, E, F#, A, B. When unsure, suggest a non-pitch change such as relative velocity or CC11 instead.\n2. Do not propose delaying, removing or adding a track unless you first compare the proposal with that track's verified bar range and section note counts. Never say a part enters at a time that contradicts the supplied schedule.\n3. Do not alter the declared role of a section merely because a different instrument sounds louder. Instead, compare intended lead role with perceived foreground: for example, if the piano dominates while cello is the intended Theme A lead, report this as a possible balance/masking mismatch.\n4. Existing source material is not a request to add more notes. Do not add a chord, arpeggio or flourish just to make the ending feel more conclusive. The ending's intended thinning and decay are part of the arrangement; recommend changing them only when a clear audible defect supports it.\n5. Every recommendation must target an existing track and a specific existing section. If the context gives no evidence for a change, do not recommend it.\n\nWHAT YOU MAY RECOMMEND\nLimit proposals to modest edits available in MMD: relative note velocity, CC11 expression, note duration, note density, register, voicing using only allowed pitches, or a small number of event-timing changes. Avoid recommending new instruments or an orchestration rewrite. Do not invent current controller values; use the verified values in the context or express a small relative adjustment.\n\nLISTENING METHOD AND CLAIMS\n- Compare the perceived foreground and background with the declared section roles and the verified note activity. Explicitly report meaningful mismatches.\n- Distinguish clearly audible, audible but weak, masked/mixed, and not reliably identifiable. A source track can exist without being individually audible.\n- Describe attack, sustain, register, rhythmic activity, density, balance, and transitions in audible terms.\n- The mono input provides no evidence about stereo placement, panning or stereo width.\n- Do not claim to inspect a waveform, spectrogram or score. Do not claim exact pitch, chord, BPM or note facts by ear.\n- Do not recommend microphone placement, preamps, acoustic treatment, piano pedals, live rubato, bowing, breathing or physical playing technique.\n- Do not recommend EQ, compression, reverb plugins or mastering changes; they are not editable source controls in this workflow.\n- Avoid generic praise and unsupported fault claims. Do not force three recommendations.\n- Do not group multiple distinct MMD sections into one vague time span. Use the exact supplied section title and its approximate time range.\n- If the report's audible claim conflicts with source facts, state the mismatch rather than changing the source facts to fit the perception.\n\nOUTPUT LANGUAGE: Simplified Chinese.\n\nOUTPUT FORMAT\n一、整体听感\n两三句话概括实际听到的前景、伴奏、织体密度和段落变化。不要自行补充调性、和弦或演奏方式。\n\n二、源安排与实际听感对照\n逐段检查六个段落。每段写出：\n- 源文件指定的主要角色（来自 MMD 标注）。\n- 实际听到的前景声部或声音层；无法确认时明确写出。\n- 是否存在“预期主奏未能突出”或“伴奏反而占据前景”的差异。\n不能用源文件中的轨道存在性代替听觉证据。\n\n三、最值得尝试的 MMD 修改\n最多两项，按预期改善幅度排序。每项必须写：\n- 精确段落：使用上下文中的段落名和时间范围，不得跨段合并。\n- 听觉证据：描述实际可复听的现象。\n- 源文件核对：指出对应轨道当前确实在哪些小节有音符、音区/力度大致如何。\n- 最小改动：只提出一条具体改动，指定已有轨道和作用范围；不得给出违反音阶或轨道时间表的方案。\n- 预期作用与置信度：说明预期改善什么，以及判断的不确定性。\n\n四、值得保留的部分\n最多两项，给出明确听觉证据。\n\n五、无法可靠判断的内容\n列出单声道、GM 音色相似性、声部遮蔽等限制。\n\n六、建议自检\n逐条确认：\n- 每条建议使用的都是现有轨道。\n- 每条建议位于该轨道实际有音符的小节范围内。\n- 新增或修改的音高全部属于 D、E、F#、A、B；没有提出音高变化时写“未提出音高变化”。\n- 没有出现录音链、真人演奏或物理演奏建议。\n- 没有把源文件意图或轨道统计伪装成实际听觉发现。\n\n没有通过自检的建议必须删除，不能用免责声明保留。"GM_PROGRAM_NAMES = {
     0: "Acoustic Grand Piano",
     4: "Electric Piano 1",
     40: "Violin",
@@ -66,6 +65,12 @@ GM_PROGRAM_NAMES = {
     89: "Warm Pad",
 }
 
+PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+def midi_note_name(note: int) -> str:
+    return PITCH_CLASS_NAMES[note % 12] + str(note // 12 - 1)
+
 
 def format_review_time(seconds: float) -> str:
     total = max(0, int(round(seconds)))
@@ -73,8 +78,117 @@ def format_review_time(seconds: float) -> str:
     return f"{minutes:02d}:{remainder:02d}"
 
 
+def read_midi_track_profiles(
+    midi_path: Path,
+    sections: list[dict[str, Any]],
+    report_midi: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Extract auditable per-track note, range, velocity and controller facts."""
+    if not midi_path.is_file():
+        return []
+    import mido
+
+    midi_file = mido.MidiFile(str(midi_path), charset="utf-8")
+    ticks_per_beat = int(midi_file.ticks_per_beat or report_midi.get("ticks_per_beat", 480))
+    beats_per_bar = 4
+    ticks_per_bar = ticks_per_beat * beats_per_bar
+    reported = {
+        int(item.get("index", -1)): item
+        for item in report_midi.get("tracks", [])
+        if isinstance(item, dict)
+    }
+    profiles: list[dict[str, Any]] = []
+
+    for track_index, track in enumerate(midi_file.tracks):
+        track_report = reported.get(track_index, {})
+        track_name = str(track.name or track_report.get("name") or f"track_{track_index}")
+        active_notes: dict[int, list[tuple[int, int]]] = {}
+        notes: list[tuple[int, int, int, int]] = []
+        controllers: dict[int, list[tuple[int, int]]] = {7: [], 11: []}
+        current_tick = 0
+
+        for message in track:
+            current_tick += int(message.time)
+            if message.type == "note_on" and message.velocity > 0:
+                active_notes.setdefault(int(message.note), []).append(
+                    (current_tick, int(message.velocity))
+                )
+            elif message.type == "note_off" or (
+                message.type == "note_on" and int(message.velocity) == 0
+            ):
+                stack = active_notes.get(int(message.note), [])
+                if stack:
+                    start_tick, velocity = stack.pop(0)
+                    notes.append((start_tick, current_tick, int(message.note), velocity))
+            elif message.type == "control_change" and message.control in controllers:
+                controllers[int(message.control)].append(
+                    (current_tick, int(message.value))
+                )
+
+        if not notes or track_name.lower() == "master":
+            continue
+
+        starts = [item[0] for item in notes]
+        ends = [item[1] for item in notes]
+        pitches = [item[2] for item in notes]
+        velocities = sorted(item[3] for item in notes)
+        sorted_durations = sorted(max(0, item[1] - item[0]) for item in notes)
+        first_tick = min(starts)
+        last_tick = max(ends)
+        first_bar = first_tick // ticks_per_bar + 1
+        last_bar = max(1, (max(0, last_tick - 1)) // ticks_per_bar + 1)
+
+        section_counts: list[dict[str, Any]] = []
+        for section in sections:
+            start_tick = int(round(float(section["start_seconds"]) * 76.0 / 60.0 * ticks_per_beat))
+            end_tick = int(round(float(section["end_seconds"]) * 76.0 / 60.0 * ticks_per_beat))
+            count = sum(1 for item in notes if start_tick <= item[0] < end_tick)
+            section_counts.append({
+                "label": section["label"],
+                "time_range": section["time_range"],
+                "note_count": count,
+            })
+
+        profile = {
+            "index": track_index,
+            "name": track_name,
+            "note_count": len(notes),
+            "gm_program_zero_based": next(
+                (
+                    int(item["program"])
+                    for item in report_midi.get("program_changes", [])
+                    if int(item.get("track", -1)) == track_index
+                ),
+                None,
+            ),
+            "pitch_min": midi_note_name(min(pitches)),
+            "pitch_max": midi_note_name(max(pitches)),
+            "velocity_min": min(velocities),
+            "velocity_median": velocities[len(velocities) // 2],
+            "velocity_max": max(velocities),
+            "median_note_duration_beats": round(
+                sorted_durations[len(sorted_durations) // 2] / ticks_per_beat, 2
+            ),
+            "start_bar": int(first_bar),
+            "end_bar": int(last_bar),
+            "cc7_range": (
+                [min(value for _, value in controllers[7]), max(value for _, value in controllers[7])]
+                if controllers[7] else None
+            ),
+            "cc11_range": (
+                [min(value for _, value in controllers[11]), max(value for _, value in controllers[11])]
+                if controllers[11] else None
+            ),
+            "notes_by_section": section_counts,
+        }
+        profile["gm_patch"] = GM_PROGRAM_NAMES.get(profile["gm_program_zero_based"], "unknown")
+        profiles.append(profile)
+
+    return profiles
+
+
 def build_verified_composition_context(audio_duration_seconds: float | None) -> tuple[dict[str, Any], str]:
-    """Build model context only from this run's generated report and MMD source."""
+    """Build model context only from this run's generated report, MIDI and MMD source."""
     context: dict[str, Any] = {
         "render_chain": "MIDI rendered with FluidSynth and FluidR3 GM SoundFont",
         "model_input": "16 kHz mono downmix of the rendered FLAC",
@@ -86,6 +200,7 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         "VERIFIED SOURCE AND RENDER CONTEXT",
         "- This is a FluidSynth-rendered MIDI composition using the FluidR3 GM SoundFont, not a live acoustic recording.",
         "- The model input is a 16 kHz mono downmix. Stereo placement cannot be assessed.",
+        "- The only allowed pitch classes are D, E, F#, A and B; all pitched tracks passed the build validation.",
     ]
 
     try:
@@ -102,52 +217,93 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
                 f"- MIDI note-event duration: {float(midi_duration):.2f} seconds; "
                 f"rendered audio duration: {audio_duration_seconds:.2f} seconds."
             )
+
+    source_rel = str(report.get("source", "")).strip() if isinstance(report, dict) else ""
+    source_text = ""
+    if source_rel:
+        candidate = (ROOT / source_rel).resolve()
+        try:
+            candidate.relative_to(ROOT.resolve())
+            if candidate.is_file():
+                source_text = candidate.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            source_text = ""
+
+    tempo_match = re.search(
+        r"(?m)^tempo:\s*([0-9]+(?:\.[0-9]+)?)\s*$", source_text
+    )
+    ppq_match = re.search(r"(?m)^ppq:\s*(\d+)\s*$", source_text)
+    signature_match = re.search(
+        r"(?m)^time_signature:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*$",
+        source_text,
+    )
+    tempo = float(tempo_match.group(1)) if tempo_match else 76.0
+    ppq = int(ppq_match.group(1)) if ppq_match else int(midi.get("ticks_per_beat", 480))
+    signature_top = int(signature_match.group(1)) if signature_match else 4
+    signature_bottom = int(signature_match.group(2)) if signature_match else 4
+    ticks_per_bar = ppq * signature_top
+
+    master_match = re.search(
+        r"(?ms)^@track\s+master\b(.*?)(?=^@track\b|\Z)", source_text
+    )
+    markers: list[dict[str, Any]] = []
+    current_position: tuple[int, int, int] | None = None
+    current_marker: dict[str, Any] | None = None
+    if master_match and tempo > 0 and ppq > 0:
+        for line in master_match.group(1).splitlines():
+            position_match = re.match(
+                r"^\s*\[(\d+)\.(\d+)\.(\d+)\]\s*$", line
+            )
+            if position_match:
+                current_position = tuple(int(value) for value in position_match.groups())
+                continue
+            marker_match = re.match(r'^\s*-\s*marker\s+"([^"]+)"', line)
+            if marker_match and current_position:
+                bar, beat, tick = current_position
+                start_seconds = (
+                    ((bar - 1) * signature_top)
+                    + (beat - 1)
+                    + (tick / ppq)
+                ) * 60.0 / tempo
+                current_marker = {
+                    "label": marker_match.group(1),
+                    "bar": bar,
+                    "start_seconds": start_seconds,
+                    "declared_intent": None,
+                }
+                markers.append(current_marker)
+                continue
+            text_match = re.match(r'^\s*-\s*text\s+("(?:[^"\\]|\\.)*")', line)
+            if text_match and current_marker is not None:
+                try:
+                    current_marker["declared_intent"] = json.loads(text_match.group(1))
+                except json.JSONDecodeError:
+                    current_marker["declared_intent"] = text_match.group(1).strip('"')
+
+    markers.sort(key=lambda item: item["start_seconds"])
+    for index, marker in enumerate(markers):
+        if index + 1 < len(markers):
+            end_seconds = markers[index + 1]["start_seconds"]
+            end_bar = int(markers[index + 1]["bar"])
         else:
-            prompt_lines.append(
-                f"- MIDI note-event duration: {float(midi_duration):.2f} seconds."
-            )
-
-    program_by_track: dict[int, int] = {}
-    for item in midi.get("program_changes", []) or []:
-        try:
-            program_by_track[int(item["track"])] = int(item["program"])
-        except (KeyError, TypeError, ValueError):
-            continue
-
-    for track in midi.get("tracks", []) or []:
-        try:
-            note_count = int(track.get("notes", 0))
-            track_index = int(track.get("index", -1))
-        except (TypeError, ValueError):
-            continue
-        name = str(track.get("name", "")).strip()
-        if not name or note_count <= 0 or name.lower() == "master":
-            continue
-        program = program_by_track.get(track_index)
-        item = {
-            "index": track_index,
-            "name": name,
-            "note_count": note_count,
-            "gm_program_zero_based": program,
-            "gm_patch": GM_PROGRAM_NAMES.get(program, "unknown") if program is not None else None,
+            end_seconds = float(midi_duration or marker["start_seconds"])
+            end_bar = int((midi_duration or marker["start_seconds"]) * tempo / (60.0 * signature_top)) + 1
+        section = {
+            "label": marker["label"],
+            "bar": int(marker["bar"]),
+            "end_bar_exclusive": end_bar,
+            "start_seconds": round(marker["start_seconds"], 3),
+            "end_seconds": round(max(marker["start_seconds"], end_seconds), 3),
+            "time_range": (
+                format_review_time(marker["start_seconds"])
+                + "–"
+                + format_review_time(max(marker["start_seconds"], end_seconds))
+            ),
+            "declared_intent": marker["declared_intent"],
         }
-        context["tracks"].append(item)
+        context["sections"].append(section)
 
-    if context["tracks"]:
-        prompt_lines.append(
-            "- Active MIDI tracks below are verified source parts, not a claim that every part is audible:"
-        )
-        for track in context["tracks"]:
-            patch = track["gm_patch"] or "patch not listed"
-            program = (
-                f", GM program {track['gm_program_zero_based']}"
-                if track["gm_program_zero_based"] is not None else ""
-            )
-            prompt_lines.append(
-                f"  • {track['name']}: {track['note_count']} note events; {patch}{program}."
-            )
-    else:
-        prompt_lines.append("- The build report did not expose a reliable active-track inventory.")
+    context["tracks"] = read_midi_track_profiles(MIDI, context["sections"], midi)
 
     validation = (
         midi.get("arrangement_scale_validation")
@@ -166,92 +322,50 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
             "- Build validation confirms the encoded pitch set: "
             + str(scale_name) + " ("
             + ", ".join(str(note) for note in pitch_classes)
-            + "). This is source metadata, not an instruction to guess pitches by ear."
+            + "). Any proposed new pitch must belong to this exact set."
         )
-
-    source_rel = str(report.get("source", "")).strip() if isinstance(report, dict) else ""
-    source_text = ""
-    if source_rel:
-        candidate = (ROOT / source_rel).resolve()
-        try:
-            candidate.relative_to(ROOT.resolve())
-            if candidate.is_file():
-                source_text = candidate.read_text(encoding="utf-8")
-        except (OSError, ValueError):
-            source_text = ""
-
-    if source_text:
-        tempo_match = re.search(
-            r"(?m)^tempo:\s*([0-9]+(?:\.[0-9]+)?)\s*$", source_text
-        )
-        ppq_match = re.search(r"(?m)^ppq:\s*(\d+)\s*$", source_text)
-        signature_match = re.search(
-            r"(?m)^time_signature:\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*$",
-            source_text,
-        )
-        tempo = float(tempo_match.group(1)) if tempo_match else 0.0
-        ppq = int(ppq_match.group(1)) if ppq_match else 480
-        beats_per_bar = int(signature_match.group(1)) if signature_match else 4
-
-        master_match = re.search(
-            r"(?ms)^@track\s+master\b(.*?)(?=^@track\b|\Z)", source_text
-        )
-        markers: list[dict[str, Any]] = []
-        if master_match and tempo > 0 and ppq > 0:
-            current_position: tuple[int, int, int] | None = None
-            for line in master_match.group(1).splitlines():
-                position_match = re.match(
-                    r"^\s*\[(\d+)\.(\d+)\.(\d+)\]\s*$", line
-                )
-                if position_match:
-                    current_position = tuple(int(value) for value in position_match.groups())
-                    continue
-                marker_match = re.match(r'^\s*-\s*marker\s+"([^"]+)"', line)
-                if marker_match and current_position:
-                    bar, beat, tick = current_position
-                    start_seconds = (
-                        ((bar - 1) * beats_per_bar)
-                        + (beat - 1)
-                        + (tick / ppq)
-                    ) * 60.0 / tempo
-                    markers.append({
-                        "label": marker_match.group(1),
-                        "bar": bar,
-                        "start_seconds": start_seconds,
-                    })
-
-            markers.sort(key=lambda item: item["start_seconds"])
-            for index, marker in enumerate(markers):
-                if index + 1 < len(markers):
-                    end_seconds = markers[index + 1]["start_seconds"]
-                else:
-                    end_seconds = float(midi_duration or marker["start_seconds"])
-                section = {
-                    "label": marker["label"],
-                    "bar": marker["bar"],
-                    "start_seconds": round(marker["start_seconds"], 3),
-                    "end_seconds": round(max(marker["start_seconds"], end_seconds), 3),
-                    "time_range": (
-                        format_review_time(marker["start_seconds"])
-                        + "–"
-                        + format_review_time(max(marker["start_seconds"], end_seconds))
-                    ),
-                }
-                context["sections"].append(section)
 
     if context["sections"]:
-        prompt_lines.append("- MMD section timeline (approximate; use it to anchor locations):")
+        prompt_lines.append("- MMD section timeline and declared roles (declared intent, not proof of what is audible):")
         for section in context["sections"]:
+            intent = section.get("declared_intent") or "No role annotation"
             prompt_lines.append(
                 f"  • {section['time_range']} {section['label']} "
-                f"(starts at bar {section['bar']})."
+                f"(bars {section['bar']}–{section['end_bar_exclusive'] - 1}): {intent}"
             )
     else:
         prompt_lines.append("- No reliable MMD section timeline was available for this run.")
 
+    if context["tracks"]:
+        prompt_lines.append("- Exact track activity from the generated MIDI (section counts are note onsets):")
+        for track in context["tracks"]:
+            counts = "; ".join(
+                f"{item['label']}: {item['note_count']} notes"
+                for item in track["notes_by_section"]
+            )
+            cc7 = (
+                f"{track['cc7_range'][0]}–{track['cc7_range'][1]}"
+                if track["cc7_range"] else "not specified"
+            )
+            cc11 = (
+                f"{track['cc11_range'][0]}–{track['cc11_range'][1]}"
+                if track["cc11_range"] else "not specified"
+            )
+            prompt_lines.append(
+                f"  • {track['name']}: {track['note_count']} notes; "
+                f"GM {track['gm_program_zero_based']} {track['gm_patch']}; "
+                f"active bars {track['start_bar']}–{track['end_bar']}; "
+                f"pitch {track['pitch_min']}–{track['pitch_max']}; "
+                f"velocity min/median/max {track['velocity_min']}/{track['velocity_median']}/{track['velocity_max']}; "
+                f"CC7 range {cc7}; CC11 range {cc11}; {counts}."
+            )
+    else:
+        prompt_lines.append("- No reliable MIDI track profile could be generated.")
+
     prompt_lines.extend([
-        "- Treat track inventory as a list of encoded parts, not proof of audibility.",
-        "- If a source part is hard to hear, describe it as weak, masked or not clearly distinguishable; do not call it absent.",
+        "- Treat all MIDI profiles and section roles as source facts. Judge audibility only from the audio.",
+        "- Never suggest an entry/exit change that contradicts the verified active bars.",
+        "- The pitch whitelist is absolute: D, E, F#, A, B only. Never suggest or name an out-of-set pitch/chord.",
     ])
     return context, "\n".join(prompt_lines)
 
@@ -467,7 +581,7 @@ def main() -> int:
             "cpu_threads_requested": CPU_THREADS,
             "prompt_language": "English",
             "report_language": "Simplified Chinese",
-            "review_profile": "evidence-first listening diagnosis",
+            "review_profile": "MIDI-render-aware source-audited diagnosis v3",
             "archive_sha256_expected": os.environ.get(
                 "MOSS_HOT_STEP_ARCHIVE_SHA256", HOT_STEP_CPU_SHA256
             ),
@@ -601,8 +715,8 @@ def main() -> int:
             prompt_file = runtime_root / "music-review-prompt-zh.txt"
             context_data, context_prompt = build_verified_composition_context(duration)
             review["verified_composition_context"] = context_data
-            review["runtime"]["review_profile"] = "MIDI-render-aware evidence-first diagnosis v2"
-            review["runtime"]["prompt_version"] = 2
+            review["runtime"]["review_profile"] = "MIDI-render-aware source-audited diagnosis v3"
+            review["runtime"]["prompt_version"] = 3
             prompt_text = PROMPT + "\n\n" + context_prompt + "\n"
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
