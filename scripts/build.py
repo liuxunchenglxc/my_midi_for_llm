@@ -23,6 +23,8 @@ WAV = BUILD / "imperial_garden.wav"
 FLAC = BUILD / "imperial_garden.flac"
 REPORT = BUILD / "report.json"
 LOG = BUILD / "build.log"
+D_PENTATONIC_PITCH_CLASSES = {2, 4, 6, 9, 11}  # D, E, F#, A, B
+NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
 def sha256(path: Path) -> str:
@@ -96,19 +98,44 @@ def inspect_midi(path: Path) -> dict[str, Any]:
     note_on_count = 0
     programs: list[dict[str, int]] = []
     track_info: list[dict[str, Any]] = []
+    melody_violations: list[dict[str, Any]] = []
+    melody_tracks_checked: list[str] = []
+
     for index, track in enumerate(midi.tracks):
         track_notes = 0
+        track_name = track.name or f"track_{index}"
+        is_featured_melody = track_name.lower() in {"cello", "violin"}
+        if is_featured_melody:
+            melody_tracks_checked.append(track_name)
+
         for message in track:
             if message.type == "note_on" and message.velocity > 0:
                 note_on_count += 1
                 track_notes += 1
+                if is_featured_melody and message.note % 12 not in D_PENTATONIC_PITCH_CLASSES:
+                    melody_violations.append(
+                        {
+                            "track": track_name,
+                            "midi_note": message.note,
+                            "pitch": f"{NOTE_NAMES[message.note % 12]}{message.note // 12 - 1}",
+                        }
+                    )
             elif message.type == "program_change":
                 programs.append(
                     {"track": index, "channel": message.channel + 1, "program": message.program}
                 )
+
         track_info.append(
-            {"index": index, "name": track.name, "events": len(track), "notes": track_notes}
+            {"index": index, "name": track_name, "events": len(track), "notes": track_notes}
         )
+
+    scale_validation = {
+        "scale": "D major pentatonic",
+        "pitch_classes": ["D", "E", "F#", "A", "B"],
+        "checked_tracks": melody_tracks_checked,
+        "out_of_scale_notes": melody_violations,
+        "valid": bool(melody_tracks_checked) and not melody_violations,
+    }
     return {
         "format": midi.type,
         "ticks_per_beat": midi.ticks_per_beat,
@@ -117,7 +144,37 @@ def inspect_midi(path: Path) -> dict[str, Any]:
         "note_on_count": note_on_count,
         "duration_seconds": round(midi.length, 3),
         "program_changes": programs,
+        "melody_scale_validation": scale_validation,
     }
+
+
+def measure_ebu_r128(ffmpeg: str, audio_path: Path) -> tuple[float, float]:
+    """Return integrated loudness (LUFS) and true peak (dBFS)."""
+    result = subprocess.run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-nostats",
+            "-i",
+            str(audio_path),
+            "-filter_complex",
+            "ebur128=peak=true",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"EBU R128 analysis failed for {audio_path}: {result.stderr[-1200:]}")
+
+    integrated_match = re.findall(r"\\bI:\\s*(-?\\d+(?:\\.\\d+)?)\\s+LUFS", result.stderr)
+    peak_match = re.findall(r"Peak:\\s*(-?\\d+(?:\\.\\d+)?)\\s+dBFS", result.stderr)
+    if not integrated_match or not peak_match:
+        raise ValueError(f"Could not read EBU R128 metrics for {audio_path}")
+    return float(integrated_match[-1]), float(peak_match[-1])
 
 
 def write_summary(report: dict[str, Any]) -> None:
@@ -216,6 +273,16 @@ def main() -> int:
                             raise ValueError(
                                 f"Composition is unexpectedly short: {report['midi']['duration_seconds']} seconds"
                             )
+                        scale_check = report["midi"]["melody_scale_validation"]
+                        if not scale_check["valid"]:
+                            raise ValueError(
+                                f"Featured melody must use D pentatonic only; found {scale_check['out_of_scale_notes'][:12]}"
+                            )
+                        recorder.note(
+                            "Pentatonic melody verification",
+                            "success",
+                            f"D-E-F#-A-B verified in {', '.join(scale_check['checked_tracks'])}",
+                        )
                         recorder.note(
                             "MIDI inspection",
                             "success",
@@ -255,11 +322,34 @@ def main() -> int:
                 if not ffmpeg:
                     recorder.note("FLAC encoding", "failed", "ffmpeg executable not found")
                 else:
+                    input_lufs, input_true_peak = measure_ebu_r128(ffmpeg, WAV)
+                    target_lufs = -18.0
+                    target_true_peak = -1.0
+
+                    # Use constant gain rather than dynamic compression. This preserves
+                    # the performance's natural dynamics and only raises/lowers overall level.
+                    requested_gain_db = target_lufs - input_lufs
+                    peak_limited_gain_db = target_true_peak - input_true_peak
+                    applied_gain_db = min(requested_gain_db, peak_limited_gain_db)
+                    report["normalization"] = {
+                        "method": "constant_gain",
+                        "target_integrated_lufs": target_lufs,
+                        "target_true_peak_dbfs": target_true_peak,
+                        "input_integrated_lufs": round(input_lufs, 2),
+                        "input_true_peak_dbfs": round(input_true_peak, 2),
+                        "applied_gain_db": round(applied_gain_db, 3),
+                    }
+                    recorder.note(
+                        "Loudness pre-analysis",
+                        "success",
+                        f"{input_lufs:.1f} LUFS / {input_true_peak:.1f} dBFS true peak; applying {applied_gain_db:+.2f} dB constant gain",
+                    )
+
                     encoded = recorder.step(
                         "FLAC encoding",
                         [
                             ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
-                            "-af", "loudnorm=I=-18:TP=-1.0:LRA=12",
+                            "-af", f"volume={applied_gain_db:.3f}dB",
                             "-ar", "44100", "-sample_fmt", "s16",
                             "-c:a", "flac", "-compression_level", "8", str(FLAC),
                         ],
@@ -267,57 +357,45 @@ def main() -> int:
                     )
                     if encoded and FLAC.is_file() and FLAC.stat().st_size > 1000:
                         probe = shutil.which("ffprobe")
-                        if probe:
-                            result = subprocess.run(
-                                [
-                                    probe, "-v", "error", "-show_entries", "format=duration,size",
-                                    "-show_entries", "stream=codec_name,sample_rate,channels",
-                                    "-of", "json", str(FLAC),
-                                ],
-                                check=True, capture_output=True, text=True, timeout=60,
-                            )
-                            metadata = json.loads(result.stdout)
-                            stream_info = metadata.get("streams", [{}])[0]
-                            format_info = metadata.get("format", {})
-                            report["audio"] = {
-                                "codec": stream_info.get("codec_name"),
-                                "sample_rate": int(stream_info["sample_rate"])
-                                if stream_info.get("sample_rate") else None,
-                                "channels": stream_info.get("channels"),
-                                "duration_seconds": round(float(format_info["duration"]), 3)
-                                if format_info.get("duration") else None,
-                                "size_bytes": int(format_info.get("size", FLAC.stat().st_size)),
-                            }
-                            if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
-                                raise ValueError("Rendered FLAC duration is shorter than one minute")
-                        loudness = subprocess.run(
+                        if not probe:
+                            raise RuntimeError("ffprobe executable not found")
+                        result = subprocess.run(
                             [
-                                ffmpeg, "-hide_banner", "-nostats", "-i", str(FLAC),
-                                "-filter_complex", "ebur128=peak=true", "-f", "null", "-",
+                                probe, "-v", "error", "-show_entries", "format=duration,size",
+                                "-show_entries", "stream=codec_name,sample_rate,channels",
+                                "-of", "json", str(FLAC),
                             ],
-                            capture_output=True, text=True, timeout=120,
+                            check=True, capture_output=True, text=True, timeout=60,
                         )
-                        if loudness.returncode != 0:
-                            raise RuntimeError(f"EBU R128 analysis failed: {loudness.stderr[-1200:]}")
-                        integrated_match = re.findall(
-                            r"\bI:\s*(-?\d+(?:\.\d+)?)\s+LUFS", loudness.stderr
-                        )
-                        peak_match = re.findall(
-                            r"Peak:\s*(-?\d+(?:\.\d+)?)\s+dBFS", loudness.stderr
-                        )
-                        if not integrated_match or not peak_match:
-                            raise ValueError("Could not read integrated loudness / true peak from FFmpeg EBU R128 report")
-                        integrated_lufs = float(integrated_match[-1])
-                        true_peak_dbfs = float(peak_match[-1])
+                        metadata = json.loads(result.stdout)
+                        stream_info = metadata.get("streams", [{}])[0]
+                        format_info = metadata.get("format", {})
+                        report["audio"] = {
+                            "codec": stream_info.get("codec_name"),
+                            "sample_rate": int(stream_info["sample_rate"])
+                            if stream_info.get("sample_rate") else None,
+                            "channels": stream_info.get("channels"),
+                            "duration_seconds": round(float(format_info["duration"]), 3)
+                            if format_info.get("duration") else None,
+                            "size_bytes": int(format_info.get("size", FLAC.stat().st_size)),
+                        }
+                        if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
+                            raise ValueError("Rendered FLAC duration is shorter than one minute")
+
+                        integrated_lufs, true_peak_dbfs = measure_ebu_r128(ffmpeg, FLAC)
                         report["audio"]["integrated_loudness_lufs"] = integrated_lufs
                         report["audio"]["true_peak_dbfs"] = true_peak_dbfs
+                        report["normalization"]["output_integrated_lufs"] = integrated_lufs
+                        report["normalization"]["output_true_peak_dbfs"] = true_peak_dbfs
+
                         if not -19.0 <= integrated_lufs <= -17.0:
                             raise ValueError(f"Integrated loudness outside target window: {integrated_lufs} LUFS")
                         if true_peak_dbfs > -0.5:
                             raise ValueError(f"True peak exceeds safe ceiling: {true_peak_dbfs} dBFS")
+
                         recorder.note(
                             "Loudness verification", "success",
-                            f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak",
+                            f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak; constant gain preserves dynamic range",
                         )
                         report["flac_sha256"] = sha256(FLAC)
                     else:
@@ -335,6 +413,8 @@ def main() -> int:
         "MMD validation",
         "MMD compilation",
         "MIDI inspection",
+        "Pentatonic melody verification",
+        "Loudness pre-analysis",
         "FluidSynth rendering",
         "FLAC encoding",
         "Loudness verification",
