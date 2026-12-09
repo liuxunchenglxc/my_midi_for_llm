@@ -1,14 +1,14 @@
 # GPT 音乐创作约定
 
-本仓库将 MIDI Markdown（MMD）作为唯一的音乐源文件。GPT 直接编辑 \`.mmd\`，Python 工具链负责验证、编译、渲染和检查。MIDI 与 FLAC 都是可再生成的构建产物。
+本仓库将 MIDI Markdown（MMD）作为唯一的音乐源文件。GPT 直接编辑 `.mmd`，Python 工具链负责验证、编译、渲染和检查。MIDI 与 FLAC 都是可再生成的构建产物。
 
 ## 编辑原则
 
 1. **先读完整作品，再改局部。** 保留既有主题、段落关系、配器和动机；每次修改应明确目标。
-2. **按轨道组织。** 使用独立的 \`@track name channel=N\` 表示乐器声部。每个通道保持一个明确的主要乐器。
-3. **按小节定位。** 优先使用 \`[小节.拍.刻]\`，本仓库 PPQ 为 480，4/4 拍中一拍为 480 ticks。
-4. **把结构写进注释和 Marker。** 段落名称、情绪、动机变化写在注释、\`marker\` 和 \`text\` 事件中。
-5. **人类可读优先。** 使用音名（如 \`D4\`、\`F#5\`）而非 MIDI 数字；使用适度的注释说明和声与配器意图。
+2. **按轨道组织。** 使用独立的 `@track name channel=N` 表示乐器声部。每个通道保持一个明确的主要乐器。
+3. **按小节定位。** 优先使用 `[小节.拍.刻]`，本仓库 PPQ 为 480，4/4 拍中一拍为 480 ticks。
+4. **把结构写进注释和 Marker。** 段落名称、情绪、动机变化写在注释、`marker` 和 `text` 事件中。
+5. **人类可读优先。** 使用音名（如 `D4`、`F#5`）而非 MIDI 数字；使用适度的注释说明和声与配器意图。
 6. **局部修改，不无故重写。** 改副歌旋律时，尽量不触碰其他轨道；改配器时，保留旋律与节奏结构。
 7. **渲染后再判断。** 文本和乐理检查不能代替实际音频。每次实质性修改都应重新编译并渲染。
 
@@ -16,7 +16,7 @@
 
 ### 文档头
 
-\`\`\`yaml
+```yaml
 ---
 title: "Composition title"
 description: "Short musical intent"
@@ -25,11 +25,11 @@ ppq: 480
 tempo: 66
 time_signature: [4, 4]
 ---
-\`\`\`
+```
 
 ### 轨道与乐器
 
-\`\`\`text
+```text
 @track flute channel=1
 [1.1.0]
 - program_change 1.73
@@ -37,26 +37,26 @@ time_signature: [4, 4]
 - note_on 1.D5 72 1.5b
 [1.3.0]
 - note_on 1.A4 66 0.8b
-\`\`\`
+```
 
 MIDI Program Change 使用 General MIDI 的 0–127 程序编号。音符使用 C-1 至 G9 的音名或 MIDI 音符号。MMD 通道写法为 1–16。
 
 ### 同时发声的和弦
 
-\`\`\`text
+```text
 [1.1.0]
 - note_on 3.D3 40 4b
 [@]
 - note_on 3.A3 38 4b
 [@]
 - note_on 3.F#4 36 4b
-\`\`\`
+```
 
-\`[@]\` 表示与前一个事件在同一时间执行。
+`[@]` 表示与前一个事件在同一时间执行。
 
 ### 常见事件
 
-\`\`\`text
+```text
 - tempo 66
 - time_signature 4/4
 - key_signature D
@@ -67,7 +67,7 @@ MIDI Program Change 使用 General MIDI 的 0–127 程序编号。音符使用 
 - pitch_bend 1.8192
 - marker "Chorus"
 - text "Melody returns in a quieter register"
-\`\`\`
+```
 
 MMD 规范覆盖音符、Program Change、Control Change、Pitch Bend、Aftertouch、系统消息和 MIDI Meta Events。请优先使用其现有语法；只有真实作品需要、且上游语法无法合理表达时，才考虑本仓库扩展。
 
