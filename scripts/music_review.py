@@ -8,6 +8,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import threading
 import time
@@ -82,6 +83,8 @@ def read_midi_track_profiles(
     midi_path: Path,
     sections: list[dict[str, Any]],
     report_midi: dict[str, Any],
+    tempo_bpm: float,
+    beats_per_bar: int,
 ) -> list[dict[str, Any]]:
     """Extract auditable per-track note, range, velocity and controller facts."""
     if not midi_path.is_file():
@@ -90,7 +93,6 @@ def read_midi_track_profiles(
 
     midi_file = mido.MidiFile(str(midi_path), charset="utf-8")
     ticks_per_beat = int(midi_file.ticks_per_beat or report_midi.get("ticks_per_beat", 480))
-    beats_per_bar = 4
     ticks_per_bar = ticks_per_beat * beats_per_bar
     reported = {
         int(item.get("index", -1)): item
@@ -140,8 +142,8 @@ def read_midi_track_profiles(
 
         section_counts: list[dict[str, Any]] = []
         for section in sections:
-            start_tick = int(round(float(section["start_seconds"]) * 76.0 / 60.0 * ticks_per_beat))
-            end_tick = int(round(float(section["end_seconds"]) * 76.0 / 60.0 * ticks_per_beat))
+            start_tick = int(round(float(section["start_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
+            end_tick = int(round(float(section["end_seconds"]) * tempo_bpm / 60.0 * ticks_per_beat))
             count = sum(1 for item in notes if start_tick <= item[0] < end_tick)
             section_counts.append({
                 "label": section["label"],
@@ -164,10 +166,10 @@ def read_midi_track_profiles(
             "pitch_min": midi_note_name(min(pitches)),
             "pitch_max": midi_note_name(max(pitches)),
             "velocity_min": min(velocities),
-            "velocity_median": velocities[len(velocities) // 2],
+            "velocity_median": round(statistics.median(velocities), 1),
             "velocity_max": max(velocities),
             "median_note_duration_beats": round(
-                sorted_durations[len(sorted_durations) // 2] / ticks_per_beat, 2
+                statistics.median(sorted_durations) / ticks_per_beat, 2
             ),
             "start_bar": int(first_bar),
             "end_bar": int(last_bar),
@@ -303,7 +305,9 @@ def build_verified_composition_context(audio_duration_seconds: float | None) -> 
         }
         context["sections"].append(section)
 
-    context["tracks"] = read_midi_track_profiles(MIDI, context["sections"], midi)
+    context["tracks"] = read_midi_track_profiles(
+        MIDI, context["sections"], midi, tempo, signature_top
+    )
 
     validation = (
         midi.get("arrangement_scale_validation")
@@ -389,6 +393,74 @@ def append_summary(markdown: str) -> None:
         with Path(summary_path).open("a", encoding="utf-8") as stream:
             stream.write(markdown.rstrip() + "\n")
 
+PITCH_OR_CHORD_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9])([A-G](?:#|b)?(?:maj7|m7b5|m7|m|dim7|dim|aug|sus\d*|add\d*)?\d*(?:/[A-G](?:#|b)?)?)(?![A-Za-z0-9])"
+)
+
+
+def audit_model_recommendations(body: str, context: dict[str, Any]) -> dict[str, Any]:
+    """Flag obvious violations; this is a guardrail, not a semantic proof."""
+    allowed = {"D", "E", "F#", "A", "B"}
+    out_of_scale: set[str] = set()
+    for match in PITCH_OR_CHORD_TOKEN.finditer(body):
+        token = match.group(1)
+        pitches = re.findall(r"[A-G](?:#|b)?", token)
+        if any(pitch not in allowed for pitch in pitches):
+            out_of_scale.add(token)
+
+    live_terms = (
+        "麦克风", "话筒", "前级放大器", "录音室", "录音环境",
+        "钢琴踏板", "踏板控制", "rubato", "preamplifier",
+        "microphone placement", "recording room", "bowing technique",
+    )
+    out_of_scope = sorted({term for term in live_terms if term.lower() in body.lower()})
+
+    schedule_terms = ("推迟", "延迟", "提前", "后移", "移除", "删除", "进入时间")
+    track_aliases = {
+        "piano": ("钢琴", "piano"),
+        "cello": ("大提琴", "cello"),
+        "violin": ("小提琴", "violin"),
+        "string_ensemble": ("弦乐群", "弦乐合奏", "string ensemble", "string_ensemble"),
+        "warm_synth_pad": ("暖垫", "合成器铺底", "warm pad", "warm_synth_pad"),
+        "electric_piano": ("电钢琴", "electric piano", "electric_piano"),
+    }
+    schedule_change_lines = []
+    for line in body.splitlines():
+        if any(term in line for term in schedule_terms):
+            mentioned_tracks = [
+                track for track, aliases in track_aliases.items()
+                if any(alias.lower() in line.lower() for alias in aliases)
+            ]
+            if mentioned_tracks:
+                schedule_change_lines.append({
+                    "line": line.strip(),
+                    "tracks_to_check": mentioned_tracks,
+                })
+
+    warnings = []
+    if out_of_scale:
+        warnings.append(
+            "听音建议出现未经允许的音高或和弦标记：" + ", ".join(sorted(out_of_scale))
+        )
+    if out_of_scope:
+        warnings.append(
+            "听音建议涉及本仓库不可编辑的现场录音或演奏环节：" + ", ".join(out_of_scope)
+        )
+    if schedule_change_lines:
+        warnings.append(
+            "听音建议涉及轨道进入/退出时间调整，必须先与实际 MIDI 小节范围核对。"
+        )
+
+    return {
+        "allowed_pitch_classes": ["D", "E", "F#", "A", "B"],
+        "out_of_scale_tokens": sorted(out_of_scale),
+        "out_of_workflow_terms": out_of_scope,
+        "track_schedule_change_mentions": schedule_change_lines,
+        "warnings": warnings,
+        "scope": "Heuristic text scan only; it does not prove that the remaining recommendations are musically valid.",
+    }
+
+
 
 def persist(review: dict[str, Any], body: str = "") -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -421,6 +493,14 @@ def persist(review: dict[str, Any], body: str = "") -> None:
         lines.append("听音评审未完成：" + str(review["error"]))
     else:
         lines.append("本次运行没有生成听音文本。")
+    audit = review.get("recommendation_audit", {})
+    warnings = audit.get("warnings", [])
+    lines.extend(["", "## 建议约束扫描", ""])
+    if warnings:
+        lines.append("**发现需要人工复核的事项；相关建议不要直接用于修改 MMD：**")
+        lines.extend("- " + item for item in warnings)
+    else:
+        lines.append("未发现明确的超出音阶或工作流范围的词项；这只是规则扫描，不代表建议已经通过音乐性验证。")
     lines.extend([
         "",
         "## 结果解释",
@@ -455,6 +535,8 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     if duration is not None:
         summary.append("- 音频时长：" + format(duration, ".2f") + " 秒")
     summary.extend(["", body.strip() if body.strip() else str(review.get("error", "无听音文本。")), ""])
+    if warnings:
+        summary.extend(["", "### 建议约束扫描", *("- " + item for item in warnings), ""])
     append_summary("\n".join(summary))
 
 
@@ -821,6 +903,9 @@ def main() -> int:
             if not body:
                 raise RuntimeError("MOSS inference completed without a report body")
             review["status"] = "success"
+            review["recommendation_audit"] = audit_model_recommendations(
+                body, review.get("verified_composition_context", {})
+            )
             review["result_file"] = "music_review.md"
             review["inference"] = {
                 "max_seconds": max_seconds,

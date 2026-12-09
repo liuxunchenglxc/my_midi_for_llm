@@ -117,6 +117,7 @@ jobs:
             build/music_review.md
             build/music_review.json
             build/music_review.raw.txt
+            build/music_review.prompt.txt
             build/kaggle_moss_inference.log
             build/kaggle_runner_status.json
           if-no-files-found: warn
