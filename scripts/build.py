@@ -396,7 +396,15 @@ def main() -> int:
                             ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
                             "-af", f"volume={applied_gain_db:.3f}dB",
                             "-ar", "44100", "-sample_fmt", "s16",
-                            "-c:a", "flac", "-compression_level", "8", str(FLAC),
+                            "-c:a", "flac", "-compression_level", "8",
+                            "-metadata", "title=御苑闲庭",
+                            "-metadata", "artist=GPT Music Lab",
+                            "-metadata", "album=GPT Music Lab · 御苑闲庭",
+                            "-metadata", "date=" + str(datetime.now(timezone.utc).year),
+                            "-metadata", "genre=Instrumental",
+                            "-metadata", "comment=48-bar D-pentatonic chamber arrangement rendered from the MMD source.",
+                            "-metadata", "track=1/1",
+                            str(FLAC),
                         ],
                         timeout=600,
                     )
@@ -406,7 +414,7 @@ def main() -> int:
                             raise RuntimeError("ffprobe executable not found")
                         result = subprocess.run(
                             [
-                                probe, "-v", "error", "-show_entries", "format=duration,size",
+                                probe, "-v", "error", "-show_entries", "format=duration,size:format_tags=title,artist,album,date,genre,comment,track",
                                 "-show_entries", "stream=codec_name,sample_rate,channels",
                                 "-of", "json", str(FLAC),
                             ],
@@ -424,6 +432,20 @@ def main() -> int:
                             if format_info.get("duration") else None,
                             "size_bytes": int(format_info.get("size", FLAC.stat().st_size)),
                         }
+                        tags = {
+                            str(key).lower(): str(value)
+                            for key, value in format_info.get("tags", {}).items()
+                        }
+                        required_tags = ("title", "artist", "album", "date", "genre", "comment", "track")
+                        missing_tags = [key for key in required_tags if not tags.get(key)]
+                        if missing_tags:
+                            raise ValueError(f"FLAC metadata tags missing: {missing_tags}")
+                        report["audio"]["tags"] = tags
+                        recorder.note(
+                            "FLAC metadata verification",
+                            "success",
+                            "Verified tags: " + ", ".join(required_tags),
+                        )
                         if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
                             raise ValueError("Rendered FLAC duration is shorter than one minute")
 
@@ -487,6 +509,7 @@ def main() -> int:
         "Loudness pre-analysis",
         "FluidSynth rendering",
         "FLAC encoding",
+        "FLAC metadata verification",
         "Loudness verification",
         "FFT spectrogram generation",
     }
@@ -503,8 +526,7 @@ def main() -> int:
     write_summary(report)
 
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    # Deliberately return success: failures are surfaced in report.json and Actions Summary.
-    return 0
+    return 0 if report["status"] == "success" else 1
 
 
 if __name__ == "__main__":
