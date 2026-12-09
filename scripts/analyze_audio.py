@@ -17,12 +17,33 @@ import matplotlib.pyplot as plt
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-DEFAULT_SAMPLE_RATE = 44_100
+DEFAULT_SAMPLE_RATE = 48_000
 FFT_CONFIGS = ((2_048, 512), (4_096, 1_024), (16_384, 4_096))
 PLOT_NAMES = [
     f"imperial_garden_fft_{n_fft}_hann.png" for n_fft, _ in FFT_CONFIGS
 ] + ["imperial_garden_chromagram.png", "imperial_garden_dynamics.png"]
 REPORT_NAME = "imperial_garden_fft_report.json"
+
+
+def probe_audio(path: Path, ffprobe: str) -> dict[str, Any]:
+    """Read the source audio stream properties without resampling or downmixing."""
+    command = [
+        ffprobe, "-v", "error", "-select_streams", "a:0",
+        "-show_entries", "stream=sample_rate,channels,channel_layout",
+        "-show_entries", "format=duration", "-of", "json", str(path),
+    ]
+    completed = subprocess.run(command, check=True, capture_output=True, text=True, timeout=30)
+    payload = json.loads(completed.stdout)
+    streams = payload.get("streams", [])
+    if not streams:
+        raise ValueError(f"No audio stream found in {path}")
+    stream = streams[0]
+    return {
+        "sample_rate_hz": int(stream["sample_rate"]),
+        "channels": int(stream["channels"]),
+        "channel_layout": stream.get("channel_layout"),
+        "duration_seconds": float(payload.get("format", {}).get("duration", 0.0)),
+    }
 
 
 def decode_audio(path: Path, ffmpeg: str, sample_rate: int) -> np.ndarray:
@@ -101,6 +122,7 @@ def save_spectrogram(
     n_fft: int,
     hop: int,
     output_path: Path,
+    sample_rate: int,
 ) -> None:
     db = 20.0 * np.log10(np.maximum(magnitude, 1e-7))
     f_min, f_max = float(log_frequencies[0]), float(log_frequencies[-1])
@@ -120,7 +142,7 @@ def save_spectrogram(
     ax.set_xlabel("Time (seconds)")
     ax.set_ylabel("Frequency (Hz, logarithmic)")
     ax.set_title(
-        f"Imperial Garden — STFT magnitude | Hann window | N={n_fft:,} | hop={hop:,} | 44.1 kHz mono"
+        f"Imperial Garden — STFT magnitude | Hann window | N={n_fft:,} | hop={hop:,} | {sample_rate / 1000:g} kHz mono downmix"
     )
     fig.colorbar(image, ax=ax, label="Magnitude (dBFS, approximate single-sided amplitude)")
     fig.savefig(output_path, dpi=150, facecolor="white")
@@ -185,17 +207,29 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=Path("build"))
     parser.add_argument("--sample-rate", type=int, default=DEFAULT_SAMPLE_RATE)
     parser.add_argument("--ffmpeg", default=shutil.which("ffmpeg") or "ffmpeg")
+    parser.add_argument("--ffprobe", default=shutil.which("ffprobe") or "ffprobe")
     args = parser.parse_args()
 
     if not args.audio.is_file():
         parser.error(f"Input audio does not exist: {args.audio}")
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    source_audio = probe_audio(args.audio, args.ffprobe)
     audio = decode_audio(args.audio, args.ffmpeg, args.sample_rate)
     duration = audio.size / args.sample_rate
 
     report: dict[str, Any] = {
         "input_file": args.audio.name,
+        "source_audio": source_audio,
+        "analysis": {
+            "sample_rate_hz": args.sample_rate,
+            "channels": 1,
+            "channel_handling": "mono downmix",
+            "resampled": source_audio["sample_rate_hz"] != args.sample_rate,
+            "source_channels_downmixed": source_audio["channels"] > 1,
+        },
+        # Retain explicit compatibility fields; these describe analysis, not source.
         "sample_rate_hz": args.sample_rate,
+        "analysis_sample_rate_hz": args.sample_rate,
         "analysis_channels": "mono downmix",
         "duration_seconds": round(duration, 3),
         "window": "periodic Hann",
@@ -212,7 +246,9 @@ def main() -> int:
         )
         output_name = f"imperial_garden_fft_{n_fft}_hann.png"
         output_path = args.output_dir / output_name
-        save_spectrogram(magnitude, log_frequencies, times, duration, n_fft, hop, output_path)
+        save_spectrogram(
+            magnitude, log_frequencies, times, duration, n_fft, hop, output_path, args.sample_rate
+        )
         report["spectrograms"].append(
             {
                 "file": output_name,
