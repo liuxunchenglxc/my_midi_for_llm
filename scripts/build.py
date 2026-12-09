@@ -169,7 +169,12 @@ def main() -> int:
         "steps": recorder.steps,
     }
 
+    compile_ok = false
     try:
+        # Never let an output from an earlier run masquerade as this run's result.
+        for generated in (MIDI, WAV, FLAC):
+            generated.unlink(missing_ok=True)
+
         if not SOURCE.is_file():
             recorder.note("source", "failed", f"Missing source file: {SOURCE}")
         else:
@@ -180,29 +185,52 @@ def main() -> int:
                 recorder.note("MMD compilation", "skipped", "Compiler unavailable")
             else:
                 validated = recorder.step("MMD validation", [mmdc, "validate", str(SOURCE)])
-                compiled = (
-                    recorder.step("MMD compilation", [mmdc, "compile", str(SOURCE), "-o", str(MIDI)])
-                    if validated
-                    else False
-                )
+                if validated:
+                    compiled = recorder.step(
+                        "MMD compilation",
+                        [
+                            sys.executable,
+                            str(ROOT / "scripts" / "mmd_compiler.py"),
+                            str(SOURCE),
+                            str(MIDI),
+                        ],
+                    )
+                else:
+                    compiled = False
+                    recorder.note("MMD compilation", "skipped", "Source validation failed")
+
                 if compiled and MIDI.is_file():
                     try:
                         report["midi"] = inspect_midi(MIDI)
                         report["midi_sha256"] = sha256(MIDI)
+                        if report["midi"]["track_count"] < 4:
+                            raise ValueError(
+                                f"Expected a multi-track arrangement, found {report['midi']['track_count']} tracks"
+                            )
+                        if report["midi"]["note_on_count"] < 100:
+                            raise ValueError(
+                                f"Expected a complete composition, found only {report['midi']['note_on_count']} notes"
+                            )
+                        if report["midi"]["duration_seconds"] < 60:
+                            raise ValueError(
+                                f"Composition is unexpectedly short: {report['midi']['duration_seconds']} seconds"
+                            )
                         recorder.note(
                             "MIDI inspection",
                             "success",
-                            f"{report['midi']['track_count']} tracks / {report['midi']['note_on_count']} notes",
+                            f"{report['midi']['track_count']} tracks / {report['midi']['note_on_count']} notes / {report['midi']['duration_seconds']} seconds",
                         )
+                        compile_ok = True
                     except Exception as exc:  # noqa: BLE001 - Preserve diagnostics.
                         recorder.note("MIDI inspection", "failed", f"{type(exc).__name__}: {exc}")
-                elif compiled:
-                    recorder.note("MIDI inspection", "failed", "Compiler returned without creating MIDI")
+                else:
+                    recorder.note("MIDI inspection", "failed", "Compiler did not create MIDI")
 
-        if MIDI.is_file():
+        if compile_ok:
             fluidsynth = shutil.which("fluidsynth")
             ffmpeg = shutil.which("ffmpeg")
             soundfont = find_soundfont()
+            render_ok = False
             if not fluidsynth:
                 recorder.note("FluidSynth rendering", "failed", "fluidsynth executable not found")
             elif not soundfont:
@@ -218,9 +246,11 @@ def main() -> int:
                 )
                 if rendered and WAV.is_file() and WAV.stat().st_size > 44:
                     report["soundfont"] = str(soundfont)
+                    render_ok = True
                 else:
                     recorder.note("WAV verification", "failed", "FluidSynth did not create a valid WAV")
-            if WAV.is_file():
+
+            if render_ok:
                 if not ffmpeg:
                     recorder.note("FLAC encoding", "failed", "ffmpeg executable not found")
                 else:
@@ -255,11 +285,13 @@ def main() -> int:
                                 if format_info.get("duration") else None,
                                 "size_bytes": int(format_info.get("size", FLAC.stat().st_size)),
                             }
+                            if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
+                                raise ValueError("Rendered FLAC duration is shorter than one minute")
                         report["flac_sha256"] = sha256(FLAC)
                     else:
                         recorder.note("FLAC verification", "failed", "FLAC file missing or unexpectedly small")
         else:
-            recorder.note("Audio rendering", "skipped", "MIDI file is unavailable")
+            recorder.note("Audio rendering", "skipped", "MIDI compilation or inspection did not pass")
     except Exception as exc:  # noqa: BLE001 - A top-level guard keeps Actions quiet.
         recorder.note(
             "Unexpected build exception",

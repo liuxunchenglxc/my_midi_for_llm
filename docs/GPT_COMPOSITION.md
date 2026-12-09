@@ -1,6 +1,6 @@
 # GPT 音乐创作约定
 
-本仓库将 MIDI Markdown（MMD）作为唯一的音乐源文件。GPT 直接编辑 `.mmd`，Python 工具链负责验证、编译、渲染和检查。MIDI 与 FLAC 都是可再生成的构建产物。
+本仓库将 MIDI Markdown（MMD）作为唯一的音乐源文件。GPT 直接编辑 `.mmd`，Python 工具链负责验证、编译、渲染和检查。MIDI 与 FLAC 都是可再生成的构建产物。编译由 `scripts/mmd_compiler.py` 完成：它调用上游解析器和事件展开器，并将每个 AST Track 转成独立的 MIDI Track。上游 0.1.0 CLI 的编译/统计路径存在 Track dataclass 与字典接口不匹配的问题，所以这里只使用 `mmdc validate` 做语法校验。
 
 ## 编辑原则
 
