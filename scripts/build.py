@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -258,6 +259,8 @@ def main() -> int:
                         "FLAC encoding",
                         [
                             ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
+                            "-af", "loudnorm=I=-18:TP=-1.0:LRA=8",
+                            "-ar", "44100", "-sample_fmt", "s16",
                             "-c:a", "flac", "-compression_level", "8", str(FLAC),
                         ],
                         timeout=600,
@@ -287,6 +290,35 @@ def main() -> int:
                             }
                             if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
                                 raise ValueError("Rendered FLAC duration is shorter than one minute")
+                        loudness = subprocess.run(
+                            [
+                                ffmpeg, "-hide_banner", "-nostats", "-i", str(FLAC),
+                                "-filter_complex", "ebur128=peak=true", "-f", "null", "-",
+                            ],
+                            capture_output=True, text=True, timeout=120,
+                        )
+                        if loudness.returncode != 0:
+                            raise RuntimeError(f"EBU R128 analysis failed: {loudness.stderr[-1200:]}")
+                        integrated_match = re.findall(
+                            r"\\bI:\\s*(-?\\d+(?:\\.\\d+)?)\\s+LUFS", loudness.stderr
+                        )
+                        peak_match = re.findall(
+                            r"Peak:\\s*(-?\\d+(?:\\.\\d+)?)\\s+dBFS", loudness.stderr
+                        )
+                        if not integrated_match or not peak_match:
+                            raise ValueError("Could not read integrated loudness / true peak from FFmpeg EBU R128 report")
+                        integrated_lufs = float(integrated_match[-1])
+                        true_peak_dbfs = float(peak_match[-1])
+                        report["audio"]["integrated_loudness_lufs"] = integrated_lufs
+                        report["audio"]["true_peak_dbfs"] = true_peak_dbfs
+                        if not -19.0 <= integrated_lufs <= -17.0:
+                            raise ValueError(f"Integrated loudness outside target window: {integrated_lufs} LUFS")
+                        if true_peak_dbfs > -0.5:
+                            raise ValueError(f"True peak exceeds safe ceiling: {true_peak_dbfs} dBFS")
+                        recorder.note(
+                            "Loudness verification", "success",
+                            f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak",
+                        )
                         report["flac_sha256"] = sha256(FLAC)
                     else:
                         recorder.note("FLAC verification", "failed", "FLAC file missing or unexpectedly small")
@@ -305,6 +337,7 @@ def main() -> int:
         "MIDI inspection",
         "FluidSynth rendering",
         "FLAC encoding",
+        "Loudness verification",
     }
     successful = {step["name"] for step in recorder.steps if step["status"] == "success"}
     has_failures = any(step["status"] == "failed" for step in recorder.steps)
