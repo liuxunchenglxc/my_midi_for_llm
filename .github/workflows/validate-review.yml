@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   validate:
-    name: Python syntax and review-context tests
+    name: Python syntax and composition-context tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -37,5 +37,5 @@ jobs:
       - name: Compile Python sources
         run: python -m py_compile scripts/*.py tests/*.py
 
-      - name: Test MIDI-aware review context
+      - name: Test source context and isolated MOSS prompt
         run: python -m unittest discover -s tests -v
