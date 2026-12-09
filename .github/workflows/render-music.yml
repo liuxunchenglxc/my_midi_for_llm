@@ -11,11 +11,6 @@ on:
       - ".github/workflows/render-music.yml"
   workflow_dispatch:
     inputs:
-      run_listening_review:
-        description: "运行 MOSS 听觉观察（默认关闭）"
-        required: true
-        type: boolean
-        default: false
       review_backend:
         description: "MOSS 推理后端"
         required: true
@@ -123,7 +118,7 @@ jobs:
           echo "- 最新入口：[imperial_garden.flac](https://github.com/$GITHUB_REPOSITORY/releases/download/latest-audio/imperial_garden.flac)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run MOSS-Music listening observation
-        if: always() && inputs.run_listening_review == true && steps.publish_flac.outcome == 'success' && hashFiles('build/imperial_garden.flac') != ''
+        if: always() && steps.publish_flac.outcome == 'success' && hashFiles('build/imperial_garden.flac') != ''
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           MOSS_AUDIO_URL: ${{ steps.publish_flac.outputs.audio_url }}
