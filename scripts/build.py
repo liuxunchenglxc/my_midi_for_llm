@@ -209,11 +209,23 @@ def write_summary(report: dict[str, Any]) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
         return
+    variant_id = os.environ.get("EXPERIMENT_VARIANT", "baseline")
+    variant_labels = {
+        "harp": "Harp（竖琴主导）",
+        "piano": "Piano（钢琴主导）",
+        "violin": "Violin（小提琴主导）",
+        "baseline": "Baseline",
+    }
+    variant_label = variant_labels.get(variant_id, variant_id)
+    soundfont_id = os.environ.get("EXPERIMENT_SOUNDFONT_ID", "unknown")
+    soundfont_label = os.environ.get("EXPERIMENT_SOUNDFONT_LABEL", os.environ.get("SOUNDFONT_NAME", "unknown"))
     lines = [
-        "## 御苑闲庭 · 音乐构建结果",
+        f"## 构建检查 · {variant_label} / {soundfont_label}",
         "",
-        f"- 状态：**{report['status']}**",
-        f"- 源文件：{SOURCE.relative_to(ROOT)}",
+        f"- **编曲版本：** {variant_label}（{variant_id}）",
+        f"- **音色库：** {soundfont_label}（{soundfont_id}）",
+        f"- **状态：** **{report['status']}**",
+        f"- **源 MMD：** {SOURCE.relative_to(ROOT)}",
     ]
     midi_info = report.get("midi")
     if midi_info:
@@ -261,6 +273,11 @@ def main() -> int:
     recorder = BuildRecorder()
     report: dict[str, Any] = {
         "composition": "御苑闲庭",
+        "experiment": {
+            "variant": os.environ.get("EXPERIMENT_VARIANT", "baseline"),
+            "soundfont_id": os.environ.get("EXPERIMENT_SOUNDFONT_ID", "unknown"),
+            "soundfont_label": os.environ.get("EXPERIMENT_SOUNDFONT_LABEL", os.environ.get("SOUNDFONT_NAME", "unknown")),
+        },
         "source": str(SOURCE.relative_to(ROOT)),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": "partial_failure",
