@@ -17,7 +17,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "compositions" / "imperial_garden.mmd"
-BUILD = ROOT / "build"
+BUILD = Path(os.environ.get("BUILD_DIR", str(ROOT / "build")))
 MIDI = BUILD / "imperial_garden.mid"
 WAV = BUILD / "imperial_garden.wav"
 FLAC = BUILD / "imperial_garden.flac"
@@ -359,6 +359,8 @@ def main() -> int:
                 )
                 if rendered and WAV.is_file() and WAV.stat().st_size > 44:
                     report["soundfont"] = str(soundfont)
+                    report["soundfont_name"] = os.environ.get("SOUNDFONT_NAME", soundfont.stem)
+                    report["soundfont_sha256"] = sha256(soundfont)
                     render_ok = True
                 else:
                     recorder.note("WAV verification", "failed", "FluidSynth did not create a valid WAV")
@@ -402,7 +404,7 @@ def main() -> int:
                             "-metadata", "album=GPT Music Lab · 御苑闲庭",
                             "-metadata", "date=" + str(datetime.now(timezone.utc).year),
                             "-metadata", "genre=Instrumental",
-                            "-metadata", "comment=48-bar D-pentatonic chamber arrangement rendered from the MMD source.",
+                            "-metadata", "comment=" + f"48-bar D-pentatonic arrangement rendered from MMD using {os.environ.get('SOUNDFONT_NAME', soundfont.stem)}.",
                             "-metadata", "track=1/1",
                             str(FLAC),
                         ],
