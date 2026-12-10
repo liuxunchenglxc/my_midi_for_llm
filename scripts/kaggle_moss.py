@@ -217,10 +217,6 @@ from pathlib import Path
 
 AUDIO_URL = __AUDIO_URL__
 EMBEDDED_MUSIC_REVIEW = __EMBEDDED_MUSIC_REVIEW__
-EMBEDDED_BUILD_REPORT_JSON = __EMBEDDED_BUILD_REPORT_JSON__
-EMBEDDED_MMD_SOURCE_PATH = __EMBEDDED_MMD_SOURCE_PATH__
-EMBEDDED_MMD_SOURCE = __EMBEDDED_MMD_SOURCE__
-EMBEDDED_MIDI_BASE64 = __EMBEDDED_MIDI_BASE64__
 
 
 class Tee:
@@ -294,27 +290,6 @@ def main():
     working = Path("/kaggle/working")
     build = working / "build"
     build.mkdir(parents=True, exist_ok=True)
-    # Pass the exact build manifest and MMD source to the embedded review module
-    # so both CPU and Kaggle backends use the same verified arrangement context.
-    if EMBEDDED_BUILD_REPORT_JSON:
-        embedded_report = json.loads(EMBEDDED_BUILD_REPORT_JSON)
-        (build / "report.json").write_text(
-            json.dumps(embedded_report, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
-    if EMBEDDED_MIDI_BASE64:
-        midi_path = build / "imperial_garden.mid"
-        midi_path.write_bytes(base64.b64decode(EMBEDDED_MIDI_BASE64, validate=True))
-        if midi_path.stat().st_size < 100:
-            raise RuntimeError("Embedded MIDI source is missing or unexpectedly small")
-    if EMBEDDED_MMD_SOURCE_PATH and EMBEDDED_MMD_SOURCE:
-        source_path = (working / EMBEDDED_MMD_SOURCE_PATH).resolve()
-        try:
-            source_path.relative_to(working.resolve())
-        except ValueError as exc:
-            raise RuntimeError("Embedded MMD source path escapes the Kaggle working directory") from exc
-        source_path.parent.mkdir(parents=True, exist_ok=True)
-        source_path.write_text(EMBEDDED_MMD_SOURCE, encoding="utf-8")
     status_path = working / "moss_runner_status.json"
     log_path = working / "moss_inference.log"
 
@@ -474,44 +449,7 @@ def review():
         music_source_path = ROOT / "scripts" / "music_review.py"
         music_source = music_source_path.read_text(encoding="utf-8")
         compile(music_source, str(music_source_path), "exec")
-        build_report_path = BUILD / "report.json"
-        build_report = (
-            json.loads(build_report_path.read_text(encoding="utf-8"))
-            if build_report_path.is_file() else {}
-        )
-        mmd_source_path = ""
-        mmd_source_text = ""
-        midi_path = BUILD / "imperial_garden.mid"
-        if not midi_path.is_file() or midi_path.stat().st_size < 100:
-            raise RuntimeError("The exact built MIDI file is required for source-audited Kaggle review.")
-        midi_base64 = base64.b64encode(midi_path.read_bytes()).decode("ascii")
-        source_rel = str(build_report.get("source", "")).strip()
-        if source_rel:
-            candidate = (ROOT / source_rel).resolve()
-            try:
-                candidate.relative_to(ROOT.resolve())
-                if candidate.is_file():
-                    mmd_source_path = source_rel
-                    mmd_source_text = candidate.read_text(encoding="utf-8")
-            except (OSError, ValueError):
-                pass
-
         embedded = GPU_KERNEL_TEMPLATE.replace("__AUDIO_URL__", json.dumps(AUDIO_URL))
-        embedded = embedded.replace(
-            "__EMBEDDED_MUSIC_REVIEW__", json.dumps(music_source, ensure_ascii=False)
-        )
-        embedded = embedded.replace(
-            "__EMBEDDED_BUILD_REPORT_JSON__", json.dumps(json.dumps(build_report, ensure_ascii=False))
-        )
-        embedded = embedded.replace(
-            "__EMBEDDED_MMD_SOURCE_PATH__", json.dumps(mmd_source_path, ensure_ascii=False)
-        )
-        embedded = embedded.replace(
-            "__EMBEDDED_MMD_SOURCE__", json.dumps(mmd_source_text, ensure_ascii=False)
-        )
-        embedded = embedded.replace(
-            "__EMBEDDED_MIDI_BASE64__", json.dumps(midi_base64)
-        )
         # Validate the fully rendered single-file Kaggle script on the CPU runner
         # before uploading it or reserving any Kaggle GPU time.
         compile(embedded, "kaggle_moss_inference.py", "exec")
