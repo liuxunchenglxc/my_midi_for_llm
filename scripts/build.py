@@ -86,15 +86,20 @@ class BuildRecorder:
 
 
 def find_soundfont() -> Path | None:
-    configured = os.environ.get("SOUNDFONT")
+    configured = os.environ.get("SOUNDFONT", "").strip()
+    if configured:
+        candidate = Path(configured).expanduser()
+        # An explicitly requested SoundFont must never silently fall back to a
+        # different library; parallel renders must be reproducible and distinct.
+        return candidate if candidate.is_file() else None
+
     candidates = [
-        Path(configured).expanduser() if configured else None,
         Path("/usr/share/sounds/sf2/FluidR3_GM.sf2"),
         Path("/usr/share/sounds/sf2/TimGM6mb.sf2"),
         Path("/usr/share/soundfonts/default-GM.sf2"),
     ]
     for candidate in candidates:
-        if candidate and candidate.is_file():
+        if candidate.is_file():
             return candidate
     return None
 
