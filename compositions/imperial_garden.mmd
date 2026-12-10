@@ -1,6 +1,6 @@
 ---
 title: "御苑闲庭"
-description: "D 宫五声音阶贯穿全部有音高声部；以 D/A 为稳定低音支点，保留开放五声和弦、舒展弦乐与稀疏钢琴回应，营造温暖、明朗、从容而有空间感的庭园漫步。避免小调根音暗示与戏剧性高潮。"
+description: "以温暖、明朗、从容的庭园漫步听感为目标；现代弦乐与中国传统拨弦、钟声色彩融合，避免忧郁、戏剧性高潮和单纯西洋室内乐的听感。"
 author: "GPT Music Lab"
 midi_format: 1
 ppq: 480
@@ -8,13 +8,13 @@ tempo: 76
 time_signature: [4, 4]
 ---
 
-# 《御苑闲庭》——现代五声室内乐 / 氛围配乐
+# 《御苑闲庭》——现代东方氛围配乐
 # 48 小节，76 BPM，4/4；目标时长约 151.6 秒。
-# 配器：原声钢琴、独奏大提琴、独奏小提琴、弦乐合奏、Warm Synth Pad、电钢琴。
-# 写作原则：所有有音高声部均严格使用 D、E、F#、A、B；以 D-A 开放五度确立宫调重心，A-E 作为次级支点；E、F#、B 主要承担旋律与色彩功能，避免以 E 或 F# 作为持续低音根音造成 Em/F#m 的小调联想。
+# 配器：钢琴、大提琴、小提琴、弦乐合奏、Warm Synth Pad、古筝色彩拨弦（Koto 音源）、稀疏编钟色彩（Tubular Bells）。
+# 写作原则：以听感为最终标准；保留 D、E、F#、A、B 音高素材作为当前版本的创作约束，但不把音阶理论当作民族风格的替代品。以弦乐维持温暖流动，以拨弦和钟声增加东方色彩。
 # 钢琴以隔小节的 D/A 低音与高音点句回应，避免机械的逐小节低音脉冲；弦乐保持舒展、温暖、疏朗，不在再现段堆叠戏剧性高潮，电钢琴只作点状回应。
 # 动态编排：各段动态差异克制，主题再现只略微展开、不形成强奏高潮；尾声以 D 宫稳定音收束，弦乐与合成器保持可辨识但不争抢的层次。
-# 音高约束：全部有音高声部只使用 D、E、F#、A、B；现代化体现在配器、音色设计、音区与空间织体。
+# 音高约束：当前版本有音高声部仍使用 D、E、F#、A、B；后续是否扩展音高，以实际听感验证。
 
 @track master
 
@@ -1123,7 +1123,7 @@ time_signature: [4, 4]
 @track electric_piano channel=6
 
 [1.1.0]
-- program_change 6.4
+- program_change 6.107
 [@] - cc 6.7.56
 [@] - cc 6.11.55
 [@] - cc 6.10.72
@@ -1194,6 +1194,40 @@ time_signature: [4, 4]
 
 [45.3.0]
 - note_on 6.A5 20 1.5b
+
+[49.1.0]
+- end_of_track
+
+
+# Bianzhong Color (GM Tubular Bells)
+# Sparse bell punctuation: a few resonant accents, not a continuous melody.
+
+@track bianzhong_color channel=7
+
+[1.1.0]
+- program_change 7.14
+[@] - cc 7.7.52
+[@] - cc 7.11.42
+[@] - cc 7.10.64
+[@] - cc 7.91.76
+
+[9.1.0]
+- note_on 7.D5 27 1b
+
+[17.1.0]
+- note_on 7.A5 25 1b
+
+[25.1.0]
+- note_on 7.D5 27 1b
+
+[33.1.0]
+- note_on 7.B5 24 1b
+
+[41.1.0]
+- note_on 7.A5 25 1b
+
+[47.1.0]
+- note_on 7.D5 26 1b
 
 [49.1.0]
 - end_of_track
