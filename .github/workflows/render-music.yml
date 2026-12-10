@@ -11,20 +11,47 @@ on:
       - ".github/workflows/render-music.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: three-arrangement-experiment-${{ github.ref }}
+  group: three-arrangement-experiment-${ github.ref }
   cancel-in-progress: true
 
 jobs:
   experiment:
-    name: Render 6 FLACs and collect 18 blind reviews
+    name: Render 6 FLACs, publish 3 MIDIs and collect 18 blind reviews
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Initialize self-contained run summary
+        run: |
+          {
+            echo "# 御苑闲庭 · 三种编曲 × 双音源 · 18 份盲听实验"
+            echo
+            echo "- **源码提交：** ${GITHUB_SHA}"
+            echo "- **编曲版本：** Harp（竖琴主导）、Piano（钢琴主导）、Violin（小提琴主导）"
+            echo "- **音色库：** FluidR3 GM、MuseScore General 0.2"
+            echo "- **盲听采样：** 每份音频使用 seed 271828、314159、161803，temperature 0.7"
+            echo "- **实验规模：** 3 种编曲 × 2 种音色库 × 3 个随机种子 = 18 份报告"
+            echo "- **MOSS：** MOSS-Music-8B-Instruct；默认 CPU / Q4_K_M 语言模型 + F16 音频塔"
+            echo
+            echo "## 实验矩阵"
+            echo
+            echo "| 编曲 | 音色库 | 随机种子 | 报告编号 |"
+            echo "|---|---|---|---|"
+            echo "| Harp | FluidR3 GM | 271828 / 314159 / 161803 | 01–03 |"
+            echo "| Harp | MuseScore General 0.2 | 271828 / 314159 / 161803 | 04–06 |"
+            echo "| Piano | FluidR3 GM | 271828 / 314159 / 161803 | 07–09 |"
+            echo "| Piano | MuseScore General 0.2 | 271828 / 314159 / 161803 | 10–12 |"
+            echo "| Violin | FluidR3 GM | 271828 / 314159 / 161803 | 13–15 |"
+            echo "| Violin | MuseScore General 0.2 | 271828 / 314159 / 161803 | 16–18 |"
+            echo
+            echo "下面逐份记录模型实际生成的听感正文。每个标题都标明编曲、音色库和 seed；即使不下载 Artifact，也可以直接阅读和比较全部 18 份结果。"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -72,18 +99,90 @@ jobs:
             src="${sources[$variant]}"
             fluid_dir="build/$variant/fluidr3"
             muse_dir="build/$variant/musescore_general"
-            echo "::group::Compile and render $variant with FluidR3"
-            SOURCE_FILE="$src" BUILD_DIR="$fluid_dir" \
+
+            echo "::group::Compile and render $variant with FluidR3 GM"
+            EXPERIMENT_VARIANT="$variant" \
+              EXPERIMENT_SOUNDFONT_ID="fluidr3" \
+              EXPERIMENT_SOUNDFONT_LABEL="FluidR3 GM" \
+              SOURCE_FILE="$src" BUILD_DIR="$fluid_dir" \
               SOUNDFONT="/usr/share/sounds/sf2/FluidR3_GM.sf2" \
               SOUNDFONT_NAME="FluidR3 GM" python scripts/build.py
             echo "::endgroup::"
-            echo "::group::Render $variant with MuseScore General"
-            SOURCE_FILE="$src" BUILD_DIR="$muse_dir" \
+
+            echo "::group::Render $variant with MuseScore General 0.2"
+            EXPERIMENT_VARIANT="$variant" \
+              EXPERIMENT_SOUNDFONT_ID="musescore_general" \
+              EXPERIMENT_SOUNDFONT_LABEL="MuseScore General 0.2" \
+              SOURCE_FILE="$src" BUILD_DIR="$muse_dir" \
               MIDI_INPUT="$fluid_dir/imperial_garden.mid" \
               SOUNDFONT="$MUSESCORE_SOUNDFONT" \
               SOUNDFONT_NAME="MuseScore General 0.2" python scripts/build.py
             echo "::endgroup::"
           done
+
+          # Float32 WAVs are intermediates: FLAC and all diagnostics have been verified.
+          find build -type f -name 'imperial_garden.wav' -delete
+
+          midi_count=$(find build -path 'build/reviews' -prune -o -path '*/musescore_general/*' -prune -o -type f -name 'imperial_garden.mid' -print | wc -l)
+          flac_count=$(find build -path 'build/reviews' -prune -o -type f -name 'imperial_garden.flac' -print | wc -l)
+          if [[ "$midi_count" -ne 3 || "$flac_count" -ne 6 ]]; then
+            echo "::error::Expected 3 canonical MIDI files and 6 FLAC renders; found MIDI=$midi_count FLAC=$flac_count"
+            exit 1
+          fi
+          echo "Verified: $midi_count canonical MIDI files and $flac_count FLAC files."
+
+      - name: Publish six FLACs and three canonical MIDIs as individual Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA:0:12}"
+          tag="audio-$short_sha"
+          asset_dir="$RUNNER_TEMP/audio-release-assets"
+          mkdir -p "$asset_dir"
+
+          for variant in harp piano violin; do
+            cp "build/$variant/fluidr3/imperial_garden.mid" \
+              "$asset_dir/imperial-garden-$variant-$short_sha.mid"
+            cp "build/$variant/fluidr3/imperial_garden.flac" \
+              "$asset_dir/imperial-garden-$variant-fluidr3-$short_sha.flac"
+            cp "build/$variant/musescore_general/imperial_garden.flac" \
+              "$asset_dir/imperial-garden-$variant-musescore-general-$short_sha.flac"
+          done
+          cp licenses/AUDIO-CC-BY-NC-SA-4.0.txt "$asset_dir/"
+          cp licenses/THIRD_PARTY_NOTICES.txt "$asset_dir/"
+
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          ## 御苑闲庭 · 三种编曲 × 双音源
+
+          源码提交：\`$GITHUB_SHA\`
+
+          本 Release 提供 6 份独立 FLAC（3 种编曲 × 2 种 SoundFont）和 3 份对应 MIDI。每份 MIDI 与同名编曲的两种音色库 FLAC 配套；同一编曲的两种渲染使用同一份 MIDI。
+
+          所有 FLAC 和 MIDI 均作为独立文件上传，没有将音频塞进 ZIP。FLAC 适用随附的 CC BY-NC-SA 4.0 音频许可声明；该声明不扩展到 MIDI 或 SoundFont。
+          EOF
+
+          title="御苑闲庭 · 三种编曲 × 双音源 · $short_sha"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset_dir"/* --clobber
+            gh release edit "$tag" --title "$title" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$tag" "$asset_dir"/* \
+              --target "$GITHUB_SHA" \
+              --title "$title" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+
+          release_url="https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
+          {
+            echo
+            echo "## 音频 Release"
+            echo
+            echo "- **Release：** [$tag]($release_url)"
+            echo "- **独立资产：** 6 份 FLAC + 3 份 MIDI + 2 份许可/第三方声明文件"
+            echo "- **发布方式：** 每个 .flac 和 .mid 均为单独资产，不打包进 ZIP。"
+            echo "- **MIDI 对应关系：** 每种编曲一份 MIDI，分别对应 FluidR3 GM 和 MuseScore General 0.2 两份 FLAC。"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run 18 seeded blind MOSS reviews
         env:
@@ -91,7 +190,9 @@ jobs:
         run: |
           set -euo pipefail
           failures=0
+          review_index=0
           for variant in harp piano violin; do
+            source_mmd="compositions/variants/imperial_garden_$variant.mmd"
             for soundfont in fluidr3 musescore_general; do
               source_dir="build/$variant/$soundfont"
               if [[ ! -s "$source_dir/imperial_garden.flac" || ! -s "$source_dir/report.json" ]]; then
@@ -99,43 +200,100 @@ jobs:
                 failures=1
                 continue
               fi
+
+              # One PCM WAV per rendered audio condition; all three seeds reuse it.
+              wav_path="$RUNNER_TEMP/moss-input-$variant-$soundfont.wav"
+              ffmpeg -hide_banner -loglevel error -y \
+                -i "$source_dir/imperial_garden.flac" -map 0:a:0 -vn \
+                -ac 2 -ar 48000 -c:a pcm_s16le "$wav_path"
+              if [[ ! -s "$wav_path" ]]; then
+                echo "::error::MOSS input WAV was not created: $wav_path"
+                failures=1
+                continue
+              fi
+
               for seed in $SEEDS; do
+                review_index=$((review_index + 1))
                 review_dir="build/reviews/$variant/$soundfont/seed-$seed"
                 mkdir -p "$review_dir"
-                cp "$source_dir/report.json" "$review_dir/report.json"
-                cp "$source_dir/imperial_garden.mid" "$review_dir/imperial_garden.mid"
-                echo "::group::MOSS $variant / $soundfont / seed $seed"
+                echo "::group::MOSS $review_index/18 · $variant / $soundfont / seed $seed"
                 MOSS_BUILD_DIR="$review_dir" \
                   MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
+                  MOSS_AUDIO_WAV_PATH="$wav_path" \
+                  MOSS_MIDI_PATH="build/$variant/fluidr3/imperial_garden.mid" \
+                  MOSS_BUILD_REPORT_PATH="$source_dir/report.json" \
+                  MOSS_VARIANT="$variant" \
+                  MOSS_SOURCE_MMD="$source_mmd" \
+                  MOSS_SOUNDFONT_ID="$soundfont" \
+                  MOSS_REVIEW_INDEX="$review_index" \
                   MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
                   python scripts/music_review.py || failures=1
-                echo "::endgroup::"
-                if [[ -f "$review_dir/music_review.md" ]]; then
-                  cp "$review_dir/music_review.md" "$review_dir/review-$variant-$soundfont-seed-$seed.md"
-                else
-                  echo "::error::MOSS report missing: $review_dir"
+
+                if [[ ! -s "$review_dir/music_review.md" || ! -s "$review_dir/music_review.json" ]]; then
+                  echo "::error::MOSS Markdown or JSON report missing: $review_dir"
                   failures=1
                 fi
+                echo "::endgroup::"
               done
+
+              rm -f "$wav_path"
             done
           done
-          flac_count=$(find build -path 'build/reviews' -prune -o -type f -name 'imperial_garden.flac' -print | wc -l)
-          report_count=$(find build/reviews -type f -name 'music_review.md' | wc -l)
-          echo "FLAC count: $flac_count; MOSS report count: $report_count"
-          if [[ "$flac_count" -ne 6 || "$report_count" -ne 18 ]]; then
-            echo "::error::Expected exactly 6 FLACs and 18 MOSS reports."
+
+          md_count=$(find build/reviews -type f -name 'music_review.md' | wc -l)
+          json_count=$(find build/reviews -type f -name 'music_review.json' | wc -l)
+          echo "MOSS report count: Markdown=$md_count JSON=$json_count"
+          if [[ "$review_index" -ne 18 || "$md_count" -ne 18 || "$json_count" -ne 18 ]]; then
+            echo "::error::Expected exactly 18 identified Markdown and JSON reports."
             failures=1
           fi
+
+          # No render WAV or shared MOSS PCM WAV should enter the uploaded analysis bundle.
+          find build -type f -name '*.wav' -delete
           if [[ "$failures" -ne 0 ]]; then exit 1; fi
 
-      - name: Upload all six FLACs, 18 reports and diagnostics
+      - name: Upload diagnostics only (no FLAC or WAV)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: imperial-garden-three-arrangements-18-reviews-${{ github.run_number }}
+          name: imperial-garden-analysis-${{ github.sha }}-${{ github.run_number }}
           path: |
-            build/**
+            compositions/variants/imperial_garden_harp.mmd
+            compositions/variants/imperial_garden_piano.mmd
+            compositions/variants/imperial_garden_violin.mmd
+            build/harp/fluidr3/imperial_garden.mid
+            build/piano/fluidr3/imperial_garden.mid
+            build/violin/fluidr3/imperial_garden.mid
+            build/*/fluidr3/report.json
+            build/*/fluidr3/build.log
+            build/*/fluidr3/imperial_garden_fft_report.json
+            build/*/fluidr3/imperial_garden_fft_*_hann.png
+            build/*/fluidr3/imperial_garden_chromagram.png
+            build/*/fluidr3/imperial_garden_dynamics.png
+            build/*/musescore_general/report.json
+            build/*/musescore_general/build.log
+            build/*/musescore_general/imperial_garden_fft_report.json
+            build/*/musescore_general/imperial_garden_fft_*_hann.png
+            build/*/musescore_general/imperial_garden_chromagram.png
+            build/*/musescore_general/imperial_garden_dynamics.png
+            build/reviews/**/music_review.md
+            build/reviews/**/music_review.json
             licenses/AUDIO-CC-BY-NC-SA-4.0.txt
             licenses/THIRD_PARTY_NOTICES.txt
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Final run summary
+        if: always()
+        run: |
+          {
+            echo
+            echo "## 本次运行交付说明"
+            echo
+            echo "- **Summary：** 上方包含 6 个渲染条件的构建检查和 18 份逐份标识的 MOSS 听感正文，可直接在本页面阅读，无需下载 Artifact。"
+            echo "- **Release：** 成功渲染后发布 6 份独立 FLAC、3 份独立 MIDI；MIDI 与两种音源版本的同名编曲配套。"
+            echo "- **Analysis Artifact：** 只包含 18 份 Markdown/JSON、6 份构建/频谱诊断、3 份 canonical MIDI、3 份 MMD 源文件及许可声明。"
+            echo "- **明确排除：** 6 份 FLAC、Float32 渲染 WAV、18 次推理的 PCM16 WAV、重复 MIDI/构建报告、模型权重和 SoundFont。"
+            echo "- **临时音频：** 每个渲染条件只转换一次 PCM16 WAV，供对应三个随机种子共用，随后删除。"
+            echo "- **独立性说明：** 三个 seed 是同一模型对同一音频的重复采样，不是三名独立听众。"
+          } >> "$GITHUB_STEP_SUMMARY"
