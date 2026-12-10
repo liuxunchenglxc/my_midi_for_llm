@@ -19,11 +19,13 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("MOSS_BUILD_DIR", str(ROOT / "build")))
 AUDIO = Path(os.environ.get("MOSS_AUDIO_PATH", str(BUILD / "imperial_garden.flac")))
-AUDIO_WAV = BUILD / "music_review_input_48k_stereo.wav"
-MIDI = BUILD / "imperial_garden.mid"
+AUDIO_WAV_OVERRIDE = os.environ.get("MOSS_AUDIO_WAV_PATH", "").strip()
+AUDIO_WAV = Path(AUDIO_WAV_OVERRIDE) if AUDIO_WAV_OVERRIDE else BUILD / "music_review_input_48k_stereo.wav"
+AUDIO_WAV_SHARED = bool(AUDIO_WAV_OVERRIDE)
+MIDI = Path(os.environ.get("MOSS_MIDI_PATH", str(BUILD / "imperial_garden.mid")))
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
-BUILD_REPORT = BUILD / "report.json"
+BUILD_REPORT = Path(os.environ.get("MOSS_BUILD_REPORT_PATH", str(BUILD / "report.json")))
 PROMPT_OUTPUT = BUILD / "music_review.prompt.txt"
 
 HOT_STEP_VERSION = "v1.6.0"
@@ -521,6 +523,29 @@ def append_summary(markdown: str) -> None:
         with Path(summary_path).open("a", encoding="utf-8") as stream:
             stream.write(markdown.rstrip() + "\n")
 
+def experiment_labels(review: dict[str, Any]) -> tuple[str, str, str, str]:
+    experiment = review.get("experiment", {})
+    variant_id = str(experiment.get("variant", "unknown"))
+    soundfont_id = str(experiment.get("soundfont_id", "unknown"))
+    seed = str(experiment.get("seed", "unknown"))
+    index = str(experiment.get("review_index", "?"))
+    variant_labels = {
+        "harp": "Harp（竖琴主导）",
+        "piano": "Piano（钢琴主导）",
+        "violin": "Violin（小提琴主导）",
+    }
+    soundfont_labels = {
+        "fluidr3": "FluidR3 GM",
+        "musescore_general": "MuseScore General 0.2",
+    }
+    return (
+        variant_labels.get(variant_id, variant_id),
+        soundfont_labels.get(soundfont_id, soundfont_id),
+        seed,
+        index,
+    )
+
+
 def persist(review: dict[str, Any], body: str = "") -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
     REPORT_JSON.write_text(
@@ -529,23 +554,41 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     )
 
     runtime = review.get("runtime", {})
+    experiment = review.get("experiment", {})
+    variant_label, soundfont_label, seed, index = experiment_labels(review)
+    audio_info = review.get("audio", {})
+    inference = review.get("inference", {})
+    audio_hash = str(audio_info.get("sha256", "unknown"))
+    duration = audio_info.get("duration_seconds")
+    temperature = inference.get("temperature", os.environ.get("MOSS_TEMPERATURE", "0.7"))
+    try:
+        index_label = f"{int(index):02d}/18"
+    except (TypeError, ValueError):
+        index_label = f"{index}/18"
+    title = f"{variant_label} / {soundfont_label} / seed {seed}"
     lines = [
-        "# MOSS-Music 听觉观察",
+        f"# {title}",
         "",
-        "- 状态：**" + str(review.get("status", "unknown")) + "**",
+        f"- 实验编号：**{index_label}**",
+        f"- 报告文件：'{REPORT_MD}'",
+        f"- 编曲版本：{variant_label}",
+        f"- 音色库：{soundfont_label}",
+        f"- 随机种子：'{seed}'；temperature：'{temperature}'",
+        f"- 源 MMD：'{experiment.get('source_mmd', 'unknown')}'",
+        f"- 输入音频：'{AUDIO.name}'",
+        f"- 音频 SHA-256：'{audio_hash}'",
+        f"- 状态：**{review.get('status', 'unknown')}**",
         "- 模型：MOSS-Music-8B-Instruct，"
         + str(review.get("language_model_quantization", "Q4_K_M"))
         + " 语言模型 + F16 音频塔",
         "- 推理引擎：HOT-Step CPP " + HOT_STEP_VERSION + "，"
         + str(runtime.get("backend", "CPU")) + " / GGML",
-        "- 输入：" + str(AUDIO),
     ]
     if runtime.get("device"):
         lines.append("- 计算设备：" + str(runtime["device"]))
-    duration = review.get("audio", {}).get("duration_seconds")
     if duration is not None:
         lines.append("- 音频时长：" + format(duration, ".2f") + " 秒")
-    lines.extend(["", "## 听觉观察", ""])
+    lines.extend(["", "## MOSS 盲听原文", ""])
     if body.strip():
         lines.append(body.strip())
     elif review.get("error"):
@@ -557,44 +600,38 @@ def persist(review: dict[str, Any], body: str = "") -> None:
         "## 职责边界",
         "",
         "MOSS 只描述这段音频中实际可听到的内容，不读取 MMD/MIDI，不核对创作意图，不提出修改指令，也不决定作品是否合格。",
-        "GPT 将听觉观察与 MMD、MIDI 事件、FFT/STFT、色度图和动态曲线交叉核对，并负责最终判断及 MMD 修改。",
+        "编曲判断由 GPT 结合 MMD、MIDI、FFT/STFT、色度图和动态曲线完成。",
         "",
     ])
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
 
-    if BUILD_REPORT.exists():
-        try:
-            build_report = json.loads(BUILD_REPORT.read_text(encoding="utf-8"))
-            build_report["music_review"] = review
-            BUILD_REPORT.write_text(
-                json.dumps(build_report, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-        except Exception as exc:
-            log("could not merge into build/report.json: " + str(exc))
-
     summary = [
-        "## MOSS-Music 听觉观察",
+        f"### {index_label} · {title}",
         "",
-        "- 状态：**" + str(review.get("status", "unknown")) + "**",
-        "- 模型：MOSS-Music-8B-Instruct（"
+        f"- **编曲版本：** {variant_label}（{experiment.get('variant', 'unknown')}）",
+        f"- **音色库：** {soundfont_label}（{experiment.get('soundfont_id', 'unknown')}）",
+        f"- **随机种子：** '{seed}'；temperature：'{temperature}'",
+        f"- **输入音频：** '{AUDIO.name}'",
+        f"- **音频 SHA-256：** '{audio_hash}'",
+        f"- **源 MMD：** '{experiment.get('source_mmd', 'unknown')}'",
+        f"- **报告文件：** '{REPORT_MD}'",
+        f"- **状态：** **{review.get('status', 'unknown')}**",
+        "- **模型：** MOSS-Music-8B-Instruct / "
         + str(review.get("language_model_quantization", "Q4_K_M"))
-        + " + F16 Audio Tower）",
-        "- 运行方式：HOT-Step CPP ace-caption / "
+        + " + F16 Audio Tower",
+        "- **运行环境：** HOT-Step CPP " + HOT_STEP_VERSION + " / "
         + str(runtime.get("backend", "CPU"))
         + ((" / " + str(runtime.get("device"))) if runtime.get("device") else ""),
     ]
     if duration is not None:
-        summary.append("- 音频时长：" + format(duration, ".2f") + " 秒")
-    summary.extend([
-        "",
-        body.strip() if body.strip() else str(review.get("error", "无听觉观察文本。")),
-        "",
-        "MOSS 提供听觉观测；编曲判断和 MMD 修改由 GPT 负责。",
-        "",
-    ])
+        summary.append("- **时长：** " + format(duration, ".2f") + " 秒")
+    summary.extend(["", "#### 听感记录", ""])
+    if body.strip():
+        summary.append(body.strip())
+    else:
+        summary.append(str(review.get("error", "本次运行没有生成听觉观察文本。")))
+    summary.extend(["", "---", ""])
     append_summary("\n".join(summary))
-
 
 def run_command(
     command: list[str],
@@ -686,7 +723,10 @@ def audio_duration(path: Path) -> float | None:
 
 def main() -> int:
     BUILD.mkdir(parents=True, exist_ok=True)
-    for stale in (REPORT_JSON, REPORT_MD, AUDIO_WAV, BUILD / "music_review.raw.txt", PROMPT_OUTPUT):
+    stale_files = [REPORT_JSON, REPORT_MD, BUILD / "music_review.raw.txt", PROMPT_OUTPUT]
+    if not AUDIO_WAV_SHARED:
+        stale_files.append(AUDIO_WAV)
+    for stale in stale_files:
         stale.unlink(missing_ok=True)
     backend_mode = os.environ.get("MOSS_BACKEND", "CPU").strip().upper()
     use_cuda = backend_mode == "CUDA"
@@ -725,6 +765,14 @@ def main() -> int:
             ),
         },
         "audio": {"path": str(AUDIO)},
+        "experiment": {
+            "composition": "御苑闲庭",
+            "variant": os.environ.get("MOSS_VARIANT", "unknown"),
+            "source_mmd": os.environ.get("MOSS_SOURCE_MMD", "unknown"),
+            "soundfont_id": os.environ.get("MOSS_SOUNDFONT_ID", "unknown"),
+            "seed": int(os.environ.get("MOSS_SEED", "20261210")),
+            "review_index": os.environ.get("MOSS_REVIEW_INDEX", "unknown"),
+        },
     }
     if use_cuda:
         review["runtime"]["gpu_devices"] = os.environ.get("MOSS_GPU_DEVICES", "")
@@ -740,34 +788,37 @@ def main() -> int:
             duration = audio_duration(AUDIO)
             review["audio"]["duration_seconds"] = duration
 
-            ffmpeg = shutil.which("ffmpeg")
-            if not ffmpeg:
-                raise RuntimeError("ffmpeg was not found; MOSS-Music input preparation requires it")
+            if AUDIO_WAV_SHARED:
+                log("reusing the shared 48 kHz stereo PCM WAV for all seeds of this audio condition")
+            else:
+                ffmpeg = shutil.which("ffmpeg")
+                if not ffmpeg:
+                    raise RuntimeError("ffmpeg was not found; MOSS-Music input preparation requires it")
 
-            # HOT-Step CPP v1.6.0's Linux ace-caption wraps its FFmpeg command in
-            # Windows-style outer quotes. Passing FLAC therefore fails with:
-            #   sh: 1: /usr/bin/ffmpeg -y ...: not found
-            # Feed ace-caption a canonical WAV instead; WAV is read directly and
-            # bypasses that broken CLI transcoding path.
-            log("preparing 48 kHz stereo PCM WAV for MOSS-Music; runtime handles any model-required resampling")
-            converted = subprocess.run(
-                [
-                    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                    "-i", str(AUDIO), "-map", "0:a:0", "-vn",
-                    "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le",
-                    str(AUDIO_WAV),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-            if converted.returncode != 0:
-                raise RuntimeError(
-                    "FFmpeg FLAC-to-WAV conversion failed: "
-                    + converted.stderr[-2000:]
+                # HOT-Step CPP v1.6.0's Linux ace-caption wraps its FFmpeg command in
+                # Windows-style outer quotes. Passing FLAC therefore fails with:
+                #   sh: 1: /usr/bin/ffmpeg -y ...: not found
+                # Feed ace-caption a canonical WAV instead; WAV is read directly and
+                # bypasses that broken CLI transcoding path.
+                log("preparing 48 kHz stereo PCM WAV for MOSS-Music")
+                converted = subprocess.run(
+                    [
+                        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", str(AUDIO), "-map", "0:a:0", "-vn",
+                        "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le",
+                        str(AUDIO_WAV),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
                 )
+                if converted.returncode != 0:
+                    raise RuntimeError(
+                        "FFmpeg FLAC-to-WAV conversion failed: "
+                        + converted.stderr[-2000:]
+                    )
             if not AUDIO_WAV.is_file() or AUDIO_WAV.stat().st_size <= 44:
-                raise RuntimeError("FFmpeg did not create a valid MOSS input WAV")
+                raise RuntimeError("MOSS input WAV is missing or invalid")
             wav_duration = audio_duration(AUDIO_WAV)
             if wav_duration is None:
                 raise RuntimeError("Could not read the converted MOSS input WAV duration")
