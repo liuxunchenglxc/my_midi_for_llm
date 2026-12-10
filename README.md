@@ -114,3 +114,22 @@ BUILD_DIR=build/musescore_general \
   SOUNDFONT="$HOME/.cache/soundfonts/MuseScore_General.sf2" \
   SOUNDFONT_NAME="MuseScore General 0.2" python scripts/build.py
 ```
+
+
+## 三种编曲方案的盲听对照实验
+
+本轮实验不覆盖原始 `compositions/imperial_garden.mmd`，而是在 `compositions/variants/` 中保留三份可独立复现的 MMD：
+
+| 版本 | 主导声部 | 编曲差异 |
+|---|---|---|
+| Harp | 竖琴 | 拨弦动机承担主题，钢琴与弦乐提供支撑 |
+| Piano | 钢琴 | 增加钢琴高音区的短句回应，竖琴退后，形成更明确的键盘步态 |
+| Violin | 小提琴 | 在主题前段加入小提琴歌唱性旋律，竖琴与钢琴退为伴奏 |
+
+三种版本均沿用 D、E、F#、A、B 五声音高集合、相同速度、拍号和曲式长度。它们不是单纯音量预设：各自改变了前景旋律的承担者、音符事件与声部平衡。
+
+Actions 对每个版本分别以 FluidR3 GM 和 MuseScore General 渲染，因此应得到 6 份独立 FLAC。每份 FLAC 再以三个固定记录的采样种子进行 MOSS 盲听（共 18 份报告）。本轮温度设为 0.7；原先温度为 0 时，改变 seed 通常不能形成有效的随机采样对照。三种 seed 为 271828、314159、161803。提示词保持一致，MOSS 只接收单份音频，不接收版本名称、音源名称、编曲源文件或创作意图。
+
+报告目录为 `build/reviews/<variant>/<soundfont>/seed-<seed>/`。实验 Artifact 同时保留六份 FLAC、每次听评的 Markdown/JSON/原始输出、对应 MIDI、FFT/STFT、色度图、动态曲线和构建日志。工作流只有在六份 FLAC 与十八份 Markdown 听评报告全部生成时才通过完整性验收。
+
+解释结果时应将编曲版本、SoundFont 和 MOSS 采样差异分开考察。三次采样是同一模型对同一音频的重复观察，不是三名独立听众；不得把报告数量直接当作独立样本量。最终编曲决策仍由 GPT 结合听感报告、MMD/MIDI 和音频分析作出。
