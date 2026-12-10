@@ -119,8 +119,10 @@ time_signature: [4, 4]
 
     def test_moss_prompt_is_audio_only_and_observation_only(self) -> None:
         prompt = music_review.build_model_prompt()
-        self.assertIn("what you actually hear in the audio", prompt)
-        self.assertIn("OUTPUT LANGUAGE: Simplified Chinese", prompt)
+        self.assertIn("只根据你实际听到的音频", prompt)
+        self.assertIn("不要读取或推测任何音频之外的信息", prompt)
+        self.assertNotIn("御苑闲庭", prompt)
+        self.assertNotIn("创作目标", prompt)
         self.assertNotIn("BEGIN_RECOMMENDATIONS_JSON", prompt)
         self.assertNotIn("velocity_delta", prompt)
         self.assertNotIn("cc11_set", prompt)
