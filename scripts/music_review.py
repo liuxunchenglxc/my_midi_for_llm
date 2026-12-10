@@ -19,11 +19,13 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("MOSS_BUILD_DIR", str(ROOT / "build")))
 AUDIO = Path(os.environ.get("MOSS_AUDIO_PATH", str(BUILD / "imperial_garden.flac")))
-AUDIO_WAV = BUILD / "music_review_input_48k_stereo.wav"
-MIDI = BUILD / "imperial_garden.mid"
+AUDIO_WAV_OVERRIDE = os.environ.get("MOSS_AUDIO_WAV_PATH", "").strip()
+AUDIO_WAV = Path(AUDIO_WAV_OVERRIDE) if AUDIO_WAV_OVERRIDE else BUILD / "music_review_input_48k_stereo.wav"
+AUDIO_WAV_SHARED = bool(AUDIO_WAV_OVERRIDE)
+MIDI = Path(os.environ.get("MOSS_MIDI_PATH", str(BUILD / "imperial_garden.mid")))
 REPORT_JSON = BUILD / "music_review.json"
 REPORT_MD = BUILD / "music_review.md"
-BUILD_REPORT = BUILD / "report.json"
+BUILD_REPORT = Path(os.environ.get("MOSS_BUILD_REPORT_PATH", str(BUILD / "report.json")))
 PROMPT_OUTPUT = BUILD / "music_review.prompt.txt"
 
 HOT_STEP_VERSION = "v1.6.0"
@@ -686,7 +688,10 @@ def audio_duration(path: Path) -> float | None:
 
 def main() -> int:
     BUILD.mkdir(parents=True, exist_ok=True)
-    for stale in (REPORT_JSON, REPORT_MD, AUDIO_WAV, BUILD / "music_review.raw.txt", PROMPT_OUTPUT):
+    stale_files = [REPORT_JSON, REPORT_MD, BUILD / "music_review.raw.txt", PROMPT_OUTPUT]
+    if not AUDIO_WAV_SHARED:
+        stale_files.append(AUDIO_WAV)
+    for stale in stale_files:
         stale.unlink(missing_ok=True)
     backend_mode = os.environ.get("MOSS_BACKEND", "CPU").strip().upper()
     use_cuda = backend_mode == "CUDA"
@@ -725,6 +730,14 @@ def main() -> int:
             ),
         },
         "audio": {"path": str(AUDIO)},
+        "experiment": {
+            "composition": "御苑闲庭",
+            "variant": os.environ.get("MOSS_VARIANT", "unknown"),
+            "source_mmd": os.environ.get("MOSS_SOURCE_MMD", "unknown"),
+            "soundfont_id": os.environ.get("MOSS_SOUNDFONT_ID", "unknown"),
+            "seed": int(os.environ.get("MOSS_SEED", "20261210")),
+            "review_index": os.environ.get("MOSS_REVIEW_INDEX", "unknown"),
+        },
     }
     if use_cuda:
         review["runtime"]["gpu_devices"] = os.environ.get("MOSS_GPU_DEVICES", "")
