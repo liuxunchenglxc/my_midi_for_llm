@@ -426,6 +426,8 @@ def main() -> int:
                             "-metadata", "album=GPT Music Lab · 御苑闲庭",
                             "-metadata", "date=" + str(datetime.now(timezone.utc).year),
                             "-metadata", "genre=Instrumental",
+                            "-metadata", "copyright=Copyright (c) 2026 GPT Music Lab",
+                            "-metadata", "license=https://creativecommons.org/licenses/by-nc-sa/4.0/",
                             "-metadata", "comment=" + f"48-bar D-pentatonic arrangement rendered from MMD using {os.environ.get('SOUNDFONT_NAME', soundfont.stem)}.",
                             "-metadata", "track=1/1",
                             str(FLAC),
@@ -438,7 +440,7 @@ def main() -> int:
                             raise RuntimeError("ffprobe executable not found")
                         result = subprocess.run(
                             [
-                                probe, "-v", "error", "-show_entries", "format=duration,size:format_tags=title,artist,album,date,genre,comment,track",
+                                probe, "-v", "error", "-show_entries", "format=duration,size:format_tags=title,artist,album,date,genre,comment,track,copyright,license",
                                 "-show_entries", "stream=codec_name,sample_rate,channels",
                                 "-of", "json", str(FLAC),
                             ],
@@ -460,7 +462,7 @@ def main() -> int:
                             str(key).lower(): str(value)
                             for key, value in format_info.get("tags", {}).items()
                         }
-                        required_tags = ("title", "artist", "album", "date", "genre", "comment", "track")
+                        required_tags = ("title", "artist", "album", "date", "genre", "comment", "track", "copyright", "license")
                         missing_tags = [key for key in required_tags if not tags.get(key)]
                         if missing_tags:
                             raise ValueError(f"FLAC metadata tags missing: {missing_tags}")
