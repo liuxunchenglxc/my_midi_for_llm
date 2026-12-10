@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: three-arrangement-experiment-${ github.ref }
+  group: three-arrangement-experiment-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -123,7 +123,7 @@ jobs:
           # Float32 WAVs are intermediates: FLAC and all diagnostics have been verified.
           find build -type f -name 'imperial_garden.wav' -delete
 
-          midi_count=$(find build -path 'build/reviews' -prune -o -path '*/musescore_general/*' -prune -o -type f -name 'imperial_garden.mid' -print | wc -l)
+          midi_count=$(find build -path 'build/reviews' -prune -o -path '*/musescore_general' -prune -o -type f -name 'imperial_garden.mid' -print | wc -l)
           flac_count=$(find build -path 'build/reviews' -prune -o -type f -name 'imperial_garden.flac' -print | wc -l)
           if [[ "$midi_count" -ne 3 || "$flac_count" -ne 6 ]]; then
             echo "::error::Expected 3 canonical MIDI files and 6 FLAC renders; found MIDI=$midi_count FLAC=$flac_count"
@@ -155,7 +155,7 @@ jobs:
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
           ## 御苑闲庭 · 三种编曲 × 双音源
 
-          源码提交：\`$GITHUB_SHA\`
+          源码提交：$GITHUB_SHA
 
           本 Release 提供 6 份独立 FLAC（3 种编曲 × 2 种 SoundFont）和 3 份对应 MIDI。每份 MIDI 与同名编曲的两种音色库 FLAC 配套；同一编曲的两种渲染使用同一份 MIDI。
 
@@ -203,13 +203,11 @@ jobs:
 
               # One PCM WAV per rendered audio condition; all three seeds reuse it.
               wav_path="$RUNNER_TEMP/moss-input-$variant-$soundfont.wav"
-              ffmpeg -hide_banner -loglevel error -y \
+              if ! ffmpeg -hide_banner -loglevel error -y \
                 -i "$source_dir/imperial_garden.flac" -map 0:a:0 -vn \
-                -ac 2 -ar 48000 -c:a pcm_s16le "$wav_path"
-              if [[ ! -s "$wav_path" ]]; then
-                echo "::error::MOSS input WAV was not created: $wav_path"
+                -ac 2 -ar 48000 -c:a pcm_s16le "$wav_path"; then
+                echo "::error::MOSS input WAV conversion failed: $wav_path"
                 failures=1
-                continue
               fi
 
               for seed in $SEEDS; do
