@@ -877,10 +877,10 @@ def main() -> int:
                     "--prompt-file", "prose=" + str(prompt_file),
                     "--max-seconds", str(max_seconds),
                     "--max-tokens", "1400",
-                    "--temperature", "0",
+                    "--temperature", os.environ.get("MOSS_TEMPERATURE", "0.7"),
                     "--rep-penalty", "1.0",
                     "--freq-penalty", "0.3",
-                    "--seed", "20261209",
+                    "--seed", os.environ.get("MOSS_SEED", "20261210"),
                     "-o", str(output_file),
                 ]
                 env = os.environ.copy()
@@ -970,8 +970,8 @@ def main() -> int:
             review["inference"] = {
                 "max_seconds": max_seconds,
                 "max_tokens": 1400,
-                "temperature": 0.0,
-                "seed": 20261209,
+                "temperature": float(os.environ.get("MOSS_TEMPERATURE", "0.7")),
+                "seed": int(os.environ.get("MOSS_SEED", "20261210")),
                 "language_model": review["language_model_quantization"],
             }
             log("listening review completed")
