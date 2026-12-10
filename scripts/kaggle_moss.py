@@ -2,7 +2,6 @@
 """GitHub Actions orchestration for persistent CPU preparation and Kaggle T4 review."""
 from __future__ import annotations
 
-import base64
 import json
 import os
 import re
@@ -301,16 +300,6 @@ def main():
                 require("curl")
                 require("ffmpeg")
                 require("ffprobe")
-                try:
-                    import mido  # noqa: F401
-                except ImportError:
-                    subprocess.run(
-                        [
-                            sys.executable, "-m", "pip", "install",
-                            "--disable-pip-version-check", "mido>=1.3.0,<2",
-                        ],
-                        check=True, timeout=180,
-                    )
                 manifest, models, executable, engine_dir = locate_runtime()
                 devices, selected = choose_gpu()
 
