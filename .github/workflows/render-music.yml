@@ -9,8 +9,6 @@ on:
       - "requirements.txt"
       - "licenses/**"
       - ".github/workflows/render-music.yml"
-  workflow_dispatch:
-    inputs:
 
 permissions:
   contents: read
