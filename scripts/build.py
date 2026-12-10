@@ -115,11 +115,12 @@ def inspect_midi(path: Path) -> dict[str, Any]:
     melody_tracks_checked: list[str] = []
     arrangement_violations: list[dict[str, Any]] = []
     arrangement_tracks_checked: list[str] = []
+    configured_lead_track = os.environ.get("EXPERIMENT_LEAD_TRACK", "").strip().lower()
 
     for index, track in enumerate(midi.tracks):
         track_notes = 0
         track_name = track.name or f"track_{index}"
-        is_featured_melody = track_name.lower() in {"cello", "violin"}
+        is_featured_melody = (track_name.lower() == configured_lead_track) if configured_lead_track else (track_name.lower() in {"cello", "violin"})
         has_pitched_notes = False
         if is_featured_melody:
             melody_tracks_checked.append(track_name)
@@ -277,6 +278,7 @@ def main() -> int:
             "variant": os.environ.get("EXPERIMENT_VARIANT", "baseline"),
             "soundfont_id": os.environ.get("EXPERIMENT_SOUNDFONT_ID", "unknown"),
             "soundfont_label": os.environ.get("EXPERIMENT_SOUNDFONT_LABEL", os.environ.get("SOUNDFONT_NAME", "unknown")),
+            "lead_track": os.environ.get("EXPERIMENT_LEAD_TRACK", "").strip() or None,
         },
         "source": str(SOURCE.relative_to(ROOT)),
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -409,7 +411,7 @@ def main() -> int:
                     recorder.note("FLAC encoding", "failed", "ffmpeg executable not found")
                 else:
                     input_lufs, input_true_peak = measure_ebu_r128(ffmpeg, WAV)
-                    target_lufs = -18.0
+                    target_lufs = -20.0
                     target_true_peak = -1.0
 
                     # FluidSynth renders 32-bit float WAV. Keep all gain processing in float;
