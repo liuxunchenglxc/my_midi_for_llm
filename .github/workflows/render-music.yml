@@ -78,7 +78,7 @@ jobs:
             scripts/build.py \
             scripts/music_review.py \
             scripts/analyze_audio.py \
-            scripts/mmd_compiler.py \\
+            scripts/mmd_compiler.py \
             scripts/validate_arrangements.py
 
       - name: Download and verify MuseScore General
@@ -185,7 +185,7 @@ jobs:
           所有 FLAC 和 MIDI 均作为独立文件上传，没有将音频塞进 ZIP。FLAC 适用随附的 CC BY-NC-SA 4.0 音频许可声明；该声明不扩展到 MIDI 或 SoundFont。
           EOF
 
-          title="御苑闲庭 · 三种编曲 × 双音源 · $short_sha"
+          title="御苑闲庭 · 三套独立编曲 × 双音源 · $short_sha"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$asset_dir"/* --clobber
             gh release edit "$tag" --title "$title" --notes-file "$RUNNER_TEMP/release-notes.md"
