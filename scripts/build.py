@@ -279,15 +279,32 @@ def main() -> int:
             else:
                 validated = recorder.step("MMD validation", [mmdc, "validate", str(SOURCE)])
                 if validated:
-                    compiled = recorder.step(
-                        "MMD compilation",
-                        [
-                            sys.executable,
-                            str(ROOT / "scripts" / "mmd_compiler.py"),
-                            str(SOURCE),
-                            str(MIDI),
-                        ],
-                    )
+                    midi_input = os.environ.get("MIDI_INPUT", "").strip()
+                    if midi_input:
+                        input_path = Path(midi_input).expanduser()
+                        if not input_path.is_file():
+                            compiled = False
+                            recorder.note(
+                                "MMD compilation", "failed",
+                                f"Canonical MIDI input does not exist: {input_path}",
+                            )
+                        else:
+                            shutil.copy2(input_path, MIDI)
+                            compiled = True
+                            recorder.note(
+                                "MMD compilation", "success",
+                                f"Reused canonical MIDI from {input_path}",
+                            )
+                    else:
+                        compiled = recorder.step(
+                            "MMD compilation",
+                            [
+                                sys.executable,
+                                str(ROOT / "scripts" / "mmd_compiler.py"),
+                                str(SOURCE),
+                                str(MIDI),
+                            ],
+                        )
                 else:
                     compiled = False
                     recorder.note("MMD compilation", "skipped", "Source validation failed")
