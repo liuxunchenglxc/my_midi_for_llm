@@ -112,14 +112,20 @@ jobs:
           cp licenses/THIRD_PARTY_NOTICES.txt "$notices_asset"
           fluid_sha="$(jq -r '.flac_sha256 // "unknown"' build/fluidr3/report.json)"
           muse_sha="$(jq -r '.flac_sha256 // "unknown"' build/musescore_general/report.json)"
+          fluid_midi_sha="$(jq -r '.midi_sha256 // "unknown"' build/fluidr3/report.json)"
+          muse_midi_sha="$(jq -r '.midi_sha256 // "unknown"' build/musescore_general/report.json)"
+          if [[ "$fluid_midi_sha" != "$muse_midi_sha" ]]; then
+            echo "The two SoundFont renders were not produced from identical MIDI files." >&2
+            exit 1
+          fi
 
           cat > release-notes.md <<EOF
           ## 御苑闲庭 · 双音源盲听对照
 
           同一份 MMD/MIDI 分别使用两套 SoundFont 渲染，音频均以 CC BY-NC-SA 4.0 发布。
 
-          - FluidR3 GM：`imperial-garden-fluidr3-${short_sha}.flac`（SHA-256: ${fluid_sha}）
-          - MuseScore General 0.2：`imperial-garden-musescore-general-${short_sha}.flac`（SHA-256: ${muse_sha}）
+          - Canonical MIDI SHA-256: ${fluid_midi_sha}\n          - FluidR3 GM：`imperial-garden-fluidr3-${short_sha}.flac`（FLAC SHA-256: ${fluid_sha}）
+          - MuseScore General 0.2：`imperial-garden-musescore-general-${short_sha}.flac`（FLAC SHA-256: ${muse_sha}）
           - 音频许可：`LICENSE-CC-BY-NC-SA-4.0.txt`
           - 音源署名与第三方声明：`THIRD_PARTY_NOTICES.txt`
 
