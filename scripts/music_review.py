@@ -78,7 +78,9 @@ GM_PROGRAM_NAMES = {
     40: "Violin",
     42: "Cello",
     48: "String Ensemble 1",
-    89: "Warm Pad",\n    107: "Koto",\n    14: "Tubular Bells",
+    89: "Warm Pad",
+    107: "Koto",
+    14: "Tubular Bells",
 }
 
 PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
