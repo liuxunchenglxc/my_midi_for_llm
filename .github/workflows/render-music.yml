@@ -70,6 +70,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Validate Python syntax before expensive rendering
+        run: |
+          python -m py_compile \
+            scripts/build.py \
+            scripts/music_review.py \
+            scripts/analyze_audio.py \
+            scripts/mmd_compiler.py
+
       - name: Download and verify MuseScore General
         id: musescore_soundfont
         run: |
