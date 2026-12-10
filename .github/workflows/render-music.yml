@@ -11,12 +11,6 @@ on:
       - ".github/workflows/render-music.yml"
   workflow_dispatch:
     inputs:
-      review_backend:
-        description: "MOSS 推理后端"
-        required: true
-        type: choice
-        default: local
-        options: [local, kaggle]
 
 permissions:
   contents: read
@@ -95,8 +89,6 @@ jobs:
 
       - name: Run 18 seeded blind MOSS reviews
         env:
-          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          REVIEW_BACKEND: ${{ inputs.review_backend || 'local' }}
           SEEDS: "271828 314159 161803"
         run: |
           set -euo pipefail
@@ -115,17 +107,10 @@ jobs:
                 cp "$source_dir/report.json" "$review_dir/report.json"
                 cp "$source_dir/imperial_garden.mid" "$review_dir/imperial_garden.mid"
                 echo "::group::MOSS $variant / $soundfont / seed $seed"
-                if [[ "$REVIEW_BACKEND" == "kaggle" ]]; then
-                  MOSS_BUILD_DIR="$review_dir" \
-                    MOSS_AUDIO_URL="" MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
-                    MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
-                    python scripts/music_review.py || failures=1
-                else
-                  MOSS_BUILD_DIR="$review_dir" \
-                    MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
-                    MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
-                    python scripts/music_review.py || failures=1
-                fi
+                MOSS_BUILD_DIR="$review_dir" \
+                  MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
+                  MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
+                  python scripts/music_review.py || failures=1
                 echo "::endgroup::"
                 if [[ -f "$review_dir/music_review.md" ]]; then
                   cp "$review_dir/music_review.md" "$review_dir/review-$variant-$soundfont-seed-$seed.md"
