@@ -1,0 +1,41 @@
+AUDIO LICENSE — CC BY-NC-SA 4.0
+
+Work: 御苑闲庭 — rendered FLAC audio
+Licensor / project attribution: GPT Music Lab
+Copyright: Copyright (c) 2026 GPT Music Lab
+
+The FLAC audio assets distributed with this Release are licensed under the
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+Public License (CC BY-NC-SA 4.0).
+
+You are free to:
+- Share — copy and redistribute the audio in any medium or format.
+- Adapt — remix, transform, and build upon the audio.
+
+Under these terms:
+- Attribution — give appropriate credit, provide a link to the license, and
+  indicate if changes were made.
+- NonCommercial — do not use the material for commercial purposes.
+- ShareAlike — if you remix, transform, or build upon the material, distribute
+  your contributions under the same license.
+
+No additional restrictions may be applied that legally restrict others from
+doing anything the license permits.
+
+This license applies ONLY to the rendered FLAC audio assets identified in the
+Release. It does not relicense the SoundFont files, FluidSynth, repository
+source code, MMD source, or MIDI files. Those materials, if distributed, are
+subject to their own notices and licenses. Third-party SoundFont attribution
+is provided separately in THIRD_PARTY_NOTICES.txt.
+
+Canonical license:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Legal code:
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+Human-readable deed:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+This notice is a convenient identification of the selected license. The
+Creative Commons legal code at the canonical URL is the authoritative text.

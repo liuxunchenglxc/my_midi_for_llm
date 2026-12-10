@@ -1,0 +1,69 @@
+THIRD-PARTY NOTICES — SOUND SOURCES USED FOR FLAC RENDERING
+
+The SoundFont files are downloaded at build time and are NOT bundled in the
+Release. These notices identify the sound sources used to render the FLAC
+assets. Each rendered FLAC has its own SoundFont identified in its build
+report and Release asset name.
+
+1. FluidR3 GM
+
+SoundFont: FluidR3_GM.sf2
+Original author: Frank Wen
+Copyright (c) 2000-2002, 2008 Frank Wen
+Mono conversion: Michael Cowgill, Copyright (c) 2014-2016
+License: MIT
+
+FluidR3 was released under the MIT License. The MIT permission notice and
+copyright notice must be retained with copies or substantial portions of the
+SoundFont. The SoundFont itself is not included in this Release.
+
+2. MuseScore General 0.2
+
+SoundFont: MuseScore_General.sf2
+Current version: 0.2 (13 May 2020)
+Adaptation: S. Christian Collins, Copyright (c) 2018-2019
+Original FluidR3: Frank Wen, Copyright (c) 2000-2002
+Mono conversion: Michael Cowgill, Copyright (c) 2014-2017
+Temple Blocks: Ethan Winer, Copyright (c) 2002
+Drumline Cymbals: Michael Schorsch, Copyright (c) 2016
+License: MIT
+
+MuseScore General is a scaled-down adaptation of MuseScore_General-HQ.sf2.
+Its official license notice states that the acknowledgements and copyright
+notices above must be included in derivative works. The upstream license
+identifies the SoundFont as MIT-licensed, as described in its COPYING notice.
+The SoundFont itself is not included in this Release.
+
+Official source and license:
+https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf2
+https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General_License.md
+
+The MuseScore General SoundFont SHA-256 pinned by the build workflow is:
+ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3
+
+3. Rendering software
+
+FluidSynth is the rendering engine. FluidSynth is separate from the SoundFont
+data and is not included in the Release. Its own software license is not
+changed by the audio license above.
+
+
+MIT LICENSE TEXT (applies to the SoundFont data as identified above)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

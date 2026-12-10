@@ -17,7 +17,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "compositions" / "imperial_garden.mmd"
-BUILD = ROOT / "build"
+BUILD = Path(os.environ.get("BUILD_DIR", str(ROOT / "build")))
 MIDI = BUILD / "imperial_garden.mid"
 WAV = BUILD / "imperial_garden.wav"
 FLAC = BUILD / "imperial_garden.flac"
@@ -86,15 +86,20 @@ class BuildRecorder:
 
 
 def find_soundfont() -> Path | None:
-    configured = os.environ.get("SOUNDFONT")
+    configured = os.environ.get("SOUNDFONT", "").strip()
+    if configured:
+        candidate = Path(configured).expanduser()
+        # An explicitly requested SoundFont must never silently fall back to a
+        # different library; parallel renders must be reproducible and distinct.
+        return candidate if candidate.is_file() else None
+
     candidates = [
-        Path(configured).expanduser() if configured else None,
         Path("/usr/share/sounds/sf2/FluidR3_GM.sf2"),
         Path("/usr/share/sounds/sf2/TimGM6mb.sf2"),
         Path("/usr/share/soundfonts/default-GM.sf2"),
     ]
     for candidate in candidates:
-        if candidate and candidate.is_file():
+        if candidate.is_file():
             return candidate
     return None
 
@@ -279,15 +284,32 @@ def main() -> int:
             else:
                 validated = recorder.step("MMD validation", [mmdc, "validate", str(SOURCE)])
                 if validated:
-                    compiled = recorder.step(
-                        "MMD compilation",
-                        [
-                            sys.executable,
-                            str(ROOT / "scripts" / "mmd_compiler.py"),
-                            str(SOURCE),
-                            str(MIDI),
-                        ],
-                    )
+                    midi_input = os.environ.get("MIDI_INPUT", "").strip()
+                    if midi_input:
+                        input_path = Path(midi_input).expanduser()
+                        if not input_path.is_file():
+                            compiled = False
+                            recorder.note(
+                                "MMD compilation", "failed",
+                                f"Canonical MIDI input does not exist: {input_path}",
+                            )
+                        else:
+                            shutil.copy2(input_path, MIDI)
+                            compiled = True
+                            recorder.note(
+                                "MMD compilation", "success",
+                                f"Reused canonical MIDI from {input_path}",
+                            )
+                    else:
+                        compiled = recorder.step(
+                            "MMD compilation",
+                            [
+                                sys.executable,
+                                str(ROOT / "scripts" / "mmd_compiler.py"),
+                                str(SOURCE),
+                                str(MIDI),
+                            ],
+                        )
                 else:
                     compiled = False
                     recorder.note("MMD compilation", "skipped", "Source validation failed")
@@ -359,6 +381,8 @@ def main() -> int:
                 )
                 if rendered and WAV.is_file() and WAV.stat().st_size > 44:
                     report["soundfont"] = str(soundfont)
+                    report["soundfont_name"] = os.environ.get("SOUNDFONT_NAME", soundfont.stem)
+                    report["soundfont_sha256"] = sha256(soundfont)
                     render_ok = True
                 else:
                     recorder.note("WAV verification", "failed", "FluidSynth did not create a valid WAV")
@@ -402,7 +426,9 @@ def main() -> int:
                             "-metadata", "album=GPT Music Lab · 御苑闲庭",
                             "-metadata", "date=" + str(datetime.now(timezone.utc).year),
                             "-metadata", "genre=Instrumental",
-                            "-metadata", "comment=48-bar D-pentatonic chamber arrangement rendered from the MMD source.",
+                            "-metadata", "copyright=Copyright (c) 2026 GPT Music Lab",
+                            "-metadata", "license=https://creativecommons.org/licenses/by-nc-sa/4.0/",
+                            "-metadata", "comment=" + f"48-bar D-pentatonic arrangement rendered from MMD using {os.environ.get('SOUNDFONT_NAME', soundfont.stem)}.",
                             "-metadata", "track=1/1",
                             str(FLAC),
                         ],
@@ -414,7 +440,7 @@ def main() -> int:
                             raise RuntimeError("ffprobe executable not found")
                         result = subprocess.run(
                             [
-                                probe, "-v", "error", "-show_entries", "format=duration,size:format_tags=title,artist,album,date,genre,comment,track",
+                                probe, "-v", "error", "-show_entries", "format=duration,size:format_tags=title,artist,album,date,genre,comment,track,copyright,license",
                                 "-show_entries", "stream=codec_name,sample_rate,channels",
                                 "-of", "json", str(FLAC),
                             ],
@@ -436,7 +462,7 @@ def main() -> int:
                             str(key).lower(): str(value)
                             for key, value in format_info.get("tags", {}).items()
                         }
-                        required_tags = ("title", "artist", "album", "date", "genre", "comment", "track")
+                        required_tags = ("title", "artist", "album", "date", "genre", "comment", "track", "copyright", "license")
                         missing_tags = [key for key in required_tags if not tags.get(key)]
                         if missing_tags:
                             raise ValueError(f"FLAC metadata tags missing: {missing_tags}")
