@@ -1,9 +1,8 @@
-name: Render music
+name: Three-arrangement blind listening experiment
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "compositions/**/*.mmd"
       - "scripts/**"
@@ -17,22 +16,20 @@ on:
         required: true
         type: choice
         default: local
-        options:
-          - local
-          - kaggle
+        options: [local, kaggle]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: render-music-${{ github.ref }}
+  group: three-arrangement-experiment-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  render:
-    name: Compile MIDI, render two SoundFonts and analyze audio
+  experiment:
+    name: Render 6 FLACs and collect 18 blind reviews
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -54,12 +51,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      - name: Cache MuseScore General SoundFont
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/soundfonts/MuseScore_General.sf2
-          key: musescore-general-sf2-0.2-ee51d2c4b1525e70f19a45909c4fd7a2e26d91d115fa89dbf5a6bc413d8b9bf3
-
       - name: Download and verify MuseScore General
         id: musescore_soundfont
         run: |
@@ -69,157 +60,99 @@ jobs:
           mkdir -p "$(dirname "$file")"
           if [[ ! -s "$file" ]]; then
             curl --fail --location --show-error --retry 5 --retry-all-errors \
-              --connect-timeout 30 \
-              --output "$file" \
+              --connect-timeout 30 --output "$file" \
               "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf2"
           fi
           echo "$expected  $file" | sha256sum --check -
           echo "soundfont_path=$file" >> "$GITHUB_OUTPUT"
 
-      - name: Build and render with FluidR3 GM
-        id: build_fluidr3
+      - name: Render three arrangements with both SoundFonts
         env:
-          BUILD_DIR: build/fluidr3
-          SOUNDFONT: /usr/share/sounds/sf2/FluidR3_GM.sf2
-          SOUNDFONT_NAME: FluidR3 GM
-        run: python scripts/build.py
-
-      - name: Build and render with MuseScore General
-        id: build_musescore_general
-        env:
-          BUILD_DIR: build/musescore_general
-          MIDI_INPUT: build/fluidr3/imperial_garden.mid
-          SOUNDFONT: ${{ steps.musescore_soundfont.outputs.soundfont_path }}
-          SOUNDFONT_NAME: MuseScore General 0.2
-        run: python scripts/build.py
-
-      - name: Publish versioned dual-FLAC Release
-        id: publish_flac
-        if: always() && steps.build_fluidr3.outcome == 'success' && steps.build_musescore_general.outcome == 'success' && hashFiles('build/fluidr3/imperial_garden.flac') != '' && hashFiles('build/musescore_general/imperial_garden.flac') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
+          MUSESCORE_SOUNDFONT: ${{ steps.musescore_soundfont.outputs.soundfont_path }}
         run: |
           set -euo pipefail
-          short_sha="${GITHUB_SHA:0:12}"
-          immutable_tag="audio-${short_sha}"
-          fluid_asset="build/imperial-garden-fluidr3-${short_sha}.flac"
-          muse_asset="build/imperial-garden-musescore-general-${short_sha}.flac"
-          license_asset="build/LICENSE-CC-BY-NC-SA-4.0.txt"
-          notices_asset="build/THIRD_PARTY_NOTICES.txt"
-          cp build/fluidr3/imperial_garden.flac "$fluid_asset"
-          cp build/musescore_general/imperial_garden.flac "$muse_asset"
-          cp licenses/AUDIO-CC-BY-NC-SA-4.0.txt "$license_asset"
-          cp licenses/THIRD_PARTY_NOTICES.txt "$notices_asset"
-          fluid_sha="$(jq -r '.flac_sha256 // "unknown"' build/fluidr3/report.json)"
-          muse_sha="$(jq -r '.flac_sha256 // "unknown"' build/musescore_general/report.json)"
-          fluid_midi_sha="$(jq -r '.midi_sha256 // "unknown"' build/fluidr3/report.json)"
-          muse_midi_sha="$(jq -r '.midi_sha256 // "unknown"' build/musescore_general/report.json)"
-          if [[ "$fluid_midi_sha" != "$muse_midi_sha" ]]; then
-            echo "The two SoundFont renders were not produced from identical MIDI files." >&2
-            exit 1
-          fi
+          declare -A sources=(
+            [harp]="compositions/variants/imperial_garden_harp.mmd"
+            [piano]="compositions/variants/imperial_garden_piano.mmd"
+            [violin]="compositions/variants/imperial_garden_violin.mmd"
+          )
+          for variant in harp piano violin; do
+            src="${sources[$variant]}"
+            fluid_dir="build/$variant/fluidr3"
+            muse_dir="build/$variant/musescore_general"
+            echo "::group::Compile and render $variant with FluidR3"
+            SOURCE_FILE="$src" BUILD_DIR="$fluid_dir" \
+              SOUNDFONT="/usr/share/sounds/sf2/FluidR3_GM.sf2" \
+              SOUNDFONT_NAME="FluidR3 GM" python scripts/build.py
+            echo "::endgroup::"
+            echo "::group::Render $variant with MuseScore General"
+            SOURCE_FILE="$src" BUILD_DIR="$muse_dir" \
+              MIDI_INPUT="$fluid_dir/imperial_garden.mid" \
+              SOUNDFONT="$MUSESCORE_SOUNDFONT" \
+              SOUNDFONT_NAME="MuseScore General 0.2" python scripts/build.py
+            echo "::endgroup::"
+          done
 
-          cat > release-notes.md <<EOF
-          ## 御苑闲庭 · 双音源盲听对照
-
-          同一份 MMD/MIDI 分别使用两套 SoundFont 渲染，音频均以 CC BY-NC-SA 4.0 发布。
-
-          - Canonical MIDI SHA-256: ${fluid_midi_sha}
-          - FluidR3 GM asset: imperial-garden-fluidr3-${short_sha}.flac (FLAC SHA-256: ${fluid_sha})
-          - MuseScore General 0.2 asset: imperial-garden-musescore-general-${short_sha}.flac (FLAC SHA-256: ${muse_sha})
-          - Audio license: LICENSE-CC-BY-NC-SA-4.0.txt
-          - SoundFont attribution and third-party notices: THIRD_PARTY_NOTICES.txt
-
-          MuseScore General 音源本体不随 Release 分发；其 MIT 许可不会被 FLAC 的 CC 许可替代。
-          Source commit: ${GITHUB_SHA}
-          EOF
-
-          if ! gh release view "$immutable_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$immutable_tag" "$fluid_asset" "$muse_asset" "$license_asset" "$notices_asset" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "御苑闲庭 · Dual SoundFont build ${short_sha}" \
-              --notes-file release-notes.md
-          else
-            for asset in "$fluid_asset" "$muse_asset" "$license_asset" "$notices_asset"; do
-              name="$(basename "$asset")"
-              if ! gh release view "$immutable_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
-                gh release upload "$immutable_tag" "$asset" --repo "$GITHUB_REPOSITORY"
-              fi
-            done
-          fi
-
-          latest_tag="latest-audio"
-          cp build/fluidr3/imperial_garden.flac build/imperial-garden-fluidr3.flac
-          cp build/musescore_general/imperial_garden.flac build/imperial-garden-musescore-general.flac
-          if gh release view "$latest_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$latest_tag" \
-              build/imperial-garden-fluidr3.flac \
-              build/imperial-garden-musescore-general.flac \
-              "$license_asset" "$notices_asset" \
-              --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$latest_tag" --repo "$GITHUB_REPOSITORY" \
-              --title "御苑闲庭 · 最新双音源 FLAC" \
-              --notes "滚动下载入口。包含 FluidR3 GM 与 MuseScore General 两份 FLAC，均采用 CC BY-NC-SA 4.0。不可变逐次构建版本见 ${immutable_tag}。"
-          else
-            gh release create "$latest_tag" \
-              build/imperial-garden-fluidr3.flac \
-              build/imperial-garden-musescore-general.flac \
-              "$license_asset" "$notices_asset" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "御苑闲庭 · 最新双音源 FLAC" \
-              --notes "滚动下载入口。包含 FluidR3 GM 与 MuseScore General 两份 FLAC，均采用 CC BY-NC-SA 4.0。"
-          fi
-          git tag --force "$latest_tag" "$GITHUB_SHA"
-          git push origin "refs/tags/$latest_tag" --force
-
-          echo "versioned_tag=$immutable_tag" >> "$GITHUB_OUTPUT"
-          echo "fluidr3_url=https://github.com/$GITHUB_REPOSITORY/releases/download/$immutable_tag/imperial-garden-fluidr3-${short_sha}.flac" >> "$GITHUB_OUTPUT"
-          echo "musescore_url=https://github.com/$GITHUB_REPOSITORY/releases/download/$immutable_tag/imperial-garden-musescore-general-${short_sha}.flac" >> "$GITHUB_OUTPUT"
-          {
-            echo "## Dual SoundFont FLAC Release"
-            echo "- [FluidR3 GM](https://github.com/$GITHUB_REPOSITORY/releases/download/$immutable_tag/imperial-garden-fluidr3-${short_sha}.flac)"
-            echo "- [MuseScore General](https://github.com/$GITHUB_REPOSITORY/releases/download/$immutable_tag/imperial-garden-musescore-general-${short_sha}.flac)"
-            echo "- License: CC BY-NC-SA 4.0"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Run independent blind MOSS listening for both renders
-        if: always() && steps.build_fluidr3.outcome == 'success' && steps.build_musescore_general.outcome == 'success' && (inputs.review_backend != 'kaggle' || steps.publish_flac.outcome == 'success')
-        continue-on-error: true
+      - name: Run 18 seeded blind MOSS reviews
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           REVIEW_BACKEND: ${{ inputs.review_backend || 'local' }}
-          FLUIDR3_URL: ${{ steps.publish_flac.outputs.fluidr3_url }}
-          MUSESCORE_URL: ${{ steps.publish_flac.outputs.musescore_url }}
+          SEEDS: "271828 314159 161803"
         run: |
-          set +e
-          status=0
-          if [[ "$REVIEW_BACKEND" == "kaggle" ]]; then
-            MOSS_BUILD_DIR=build/fluidr3 MOSS_AUDIO_URL="$FLUIDR3_URL" python scripts/kaggle_moss.py review
-            [[ $? -eq 0 ]] || status=1
-            MOSS_BUILD_DIR=build/musescore_general MOSS_AUDIO_URL="$MUSESCORE_URL" python scripts/kaggle_moss.py review
-            [[ $? -eq 0 ]] || status=1
-          else
-            MOSS_BUILD_DIR=build/fluidr3 MOSS_AUDIO_PATH=build/fluidr3/imperial_garden.flac python scripts/music_review.py
-            [[ $? -eq 0 ]] || status=1
-            MOSS_BUILD_DIR=build/musescore_general MOSS_AUDIO_PATH=build/musescore_general/imperial_garden.flac python scripts/music_review.py
-            [[ $? -eq 0 ]] || status=1
+          set -euo pipefail
+          failures=0
+          for variant in harp piano violin; do
+            for soundfont in fluidr3 musescore_general; do
+              source_dir="build/$variant/$soundfont"
+              if [[ ! -s "$source_dir/imperial_garden.flac" || ! -s "$source_dir/report.json" ]]; then
+                echo "::error::Missing FLAC or build report: $source_dir"
+                failures=1
+                continue
+              fi
+              for seed in $SEEDS; do
+                review_dir="build/reviews/$variant/$soundfont/seed-$seed"
+                mkdir -p "$review_dir"
+                cp "$source_dir/report.json" "$review_dir/report.json"
+                cp "$source_dir/imperial_garden.mid" "$review_dir/imperial_garden.mid"
+                echo "::group::MOSS $variant / $soundfont / seed $seed"
+                if [[ "$REVIEW_BACKEND" == "kaggle" ]]; then
+                  MOSS_BUILD_DIR="$review_dir" \
+                    MOSS_AUDIO_URL="" MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
+                    MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
+                    python scripts/music_review.py || failures=1
+                else
+                  MOSS_BUILD_DIR="$review_dir" \
+                    MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
+                    MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
+                    python scripts/music_review.py || failures=1
+                fi
+                echo "::endgroup::"
+                if [[ -f "$review_dir/music_review.md" ]]; then
+                  cp "$review_dir/music_review.md" "$review_dir/review-$variant-$soundfont-seed-$seed.md"
+                else
+                  echo "::error::MOSS report missing: $review_dir"
+                  failures=1
+                fi
+              done
+            done
+          done
+          flac_count=$(find build -path 'build/reviews' -prune -o -type f -name 'imperial_garden.flac' -print | wc -l)
+          report_count=$(find build/reviews -type f -name 'music_review.md' | wc -l)
+          echo "FLAC count: $flac_count; MOSS report count: $report_count"
+          if [[ "$flac_count" -ne 6 || "$report_count" -ne 18 ]]; then
+            echo "::error::Expected exactly 6 FLACs and 18 MOSS reports."
+            failures=1
           fi
-          exit "$status"
+          if [[ "$failures" -ne 0 ]]; then exit 1; fi
 
-      - name: Upload MIDI, both blind listening reports and build diagnostics
+      - name: Upload all six FLACs, 18 reports and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: imperial-garden-dual-soundfont-review-${{ github.run_number }}.zip
+          name: imperial-garden-three-arrangements-18-reviews-${{ github.run_number }}
           path: |
-            build/fluidr3/**
-            build/musescore_general/**
-            build/imperial-garden-fluidr3.flac
-            build/imperial-garden-musescore-general.flac
+            build/**
             licenses/AUDIO-CC-BY-NC-SA-4.0.txt
             licenses/THIRD_PARTY_NOTICES.txt
           if-no-files-found: warn
           retention-days: 30
-        continue-on-error: true
