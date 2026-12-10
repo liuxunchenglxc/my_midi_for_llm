@@ -782,34 +782,37 @@ def main() -> int:
             duration = audio_duration(AUDIO)
             review["audio"]["duration_seconds"] = duration
 
-            ffmpeg = shutil.which("ffmpeg")
-            if not ffmpeg:
-                raise RuntimeError("ffmpeg was not found; MOSS-Music input preparation requires it")
+            if AUDIO_WAV_SHARED:
+                log("reusing the shared 48 kHz stereo PCM WAV for all seeds of this audio condition")
+            else:
+                ffmpeg = shutil.which("ffmpeg")
+                if not ffmpeg:
+                    raise RuntimeError("ffmpeg was not found; MOSS-Music input preparation requires it")
 
-            # HOT-Step CPP v1.6.0's Linux ace-caption wraps its FFmpeg command in
-            # Windows-style outer quotes. Passing FLAC therefore fails with:
-            #   sh: 1: /usr/bin/ffmpeg -y ...: not found
-            # Feed ace-caption a canonical WAV instead; WAV is read directly and
-            # bypasses that broken CLI transcoding path.
-            log("preparing 48 kHz stereo PCM WAV for MOSS-Music; runtime handles any model-required resampling")
-            converted = subprocess.run(
-                [
-                    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-                    "-i", str(AUDIO), "-map", "0:a:0", "-vn",
-                    "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le",
-                    str(AUDIO_WAV),
-                ],
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
-            if converted.returncode != 0:
-                raise RuntimeError(
-                    "FFmpeg FLAC-to-WAV conversion failed: "
-                    + converted.stderr[-2000:]
+                # HOT-Step CPP v1.6.0's Linux ace-caption wraps its FFmpeg command in
+                # Windows-style outer quotes. Passing FLAC therefore fails with:
+                #   sh: 1: /usr/bin/ffmpeg -y ...: not found
+                # Feed ace-caption a canonical WAV instead; WAV is read directly and
+                # bypasses that broken CLI transcoding path.
+                log("preparing 48 kHz stereo PCM WAV for MOSS-Music")
+                converted = subprocess.run(
+                    [
+                        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                        "-i", str(AUDIO), "-map", "0:a:0", "-vn",
+                        "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le",
+                        str(AUDIO_WAV),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
                 )
+                if converted.returncode != 0:
+                    raise RuntimeError(
+                        "FFmpeg FLAC-to-WAV conversion failed: "
+                        + converted.stderr[-2000:]
+                    )
             if not AUDIO_WAV.is_file() or AUDIO_WAV.stat().st_size <= 44:
-                raise RuntimeError("FFmpeg did not create a valid MOSS input WAV")
+                raise RuntimeError("MOSS input WAV is missing or invalid")
             wav_duration = audio_duration(AUDIO_WAV)
             if wav_duration is None:
                 raise RuntimeError("Could not read the converted MOSS input WAV duration")
