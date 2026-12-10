@@ -374,7 +374,7 @@ def main() -> int:
                 rendered = recorder.step(
                     "FluidSynth rendering",
                     [
-                        fluidsynth, "-ni", "-g", "0.62", "-r", "48000", "-F",
+                        fluidsynth, "-ni", "-g", "0.90", "-r", "48000", "-O", "float", "-F",
                         str(WAV), str(soundfont), str(MIDI),
                     ],
                     timeout=600,
@@ -395,8 +395,12 @@ def main() -> int:
                     target_lufs = -18.0
                     target_true_peak = -1.0
 
-                    # Use constant gain rather than dynamic compression. This preserves
-                    # the performance's natural dynamics and only raises/lowers overall level.
+                    # FluidSynth renders 32-bit float WAV. Keep all gain processing in float;
+                    # quantize exactly once, at the final 16-bit FLAC boundary.
+                    # A modest FluidSynth gain increase gives the renderer healthier
+                    # operating level without changing MIDI velocity layers or dynamics.
+                    # Use constant gain rather than dynamic compression so the
+                    # performance's natural dynamics remain intact.
                     requested_gain_db = target_lufs - input_lufs
                     peak_limited_gain_db = target_true_peak - input_true_peak
                     applied_gain_db = min(requested_gain_db, peak_limited_gain_db)
@@ -418,7 +422,11 @@ def main() -> int:
                         "FLAC encoding",
                         [
                             ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
-                            "-af", f"volume={applied_gain_db:.3f}dB",
+                            "-af",
+                            (
+                                f"volume={applied_gain_db:.3f}dB:precision=float,"
+                                "aresample=48000:osf=s16:dither_method=triangular"
+                            ),
                             "-ar", "48000", "-sample_fmt", "s16",
                             "-c:a", "flac", "-compression_level", "8",
                             "-metadata", "title=御苑闲庭",
