@@ -57,20 +57,20 @@ MIN_MODEL_BYTES = {
 }
 CPU_THREADS = 4
 
-PROMPT = """请只根据你实际听到的音频，写一份具体的听觉观察记录。
+PROMPT = """请只根据你实际听到的音频，写一份主观的盲听感受记录。不要读取或推测任何音频之外的信息。
 
-请自然描述这段音乐中的声音、音色、可能的乐器、声部关系、旋律、节奏、织体、空间感、动态变化、段落衔接和结尾。特别留意不同声音叠加后形成的合奏音色，以及前景与背景之间的关系。
+重点写第一印象和整体气质：它让你感到怎样的氛围？听起来是温暖、明朗、轻盈、宁静、亲密、庄重、忧郁、紧张，还是其他感受？请按真实听感选择，不要迎合某种预设情绪。
 
-请如实写出你听到的内容。对乐器或音色有判断时，可以直接说明你的听觉判断；存在多种可能时，说明不确定之处。不要为了显得谨慎而回避具体的听觉描述，也不要为了完整而补充听不到的细节。
+再描述声音本身给你的印象：哪些音色或声音最突出，前景与背景如何相处，旋律和节奏给人的运动感如何，音乐在过程中是否有自然的变化，结尾留下什么感觉。可以描述你认为像什么乐器，但不要把不确定的听感说成确定事实。
 
-只描述音频本身。不要猜测或补写任何音频之外的背景信息。不要给出修改方案或质量评分。
+只写听感，不做编曲分析，不猜测调性、速度、拍号或精确时间点，不根据所谓乐理知识补写听不到的内容。不要给出修改方案、技术诊断或质量评分。不要把模型对音乐的主观感受写成客观事实。
 
-使用简体中文，按以下主题组织观察：
-一、整体听感
-二、主要声音与声部关系
-三、旋律、节奏与织体变化
-四、动态、段落过渡与结尾
-五、可疑听感与判断局限"""
+使用简体中文，按以下主题组织：
+一、第一印象与整体氛围
+二、最突出的声音与音色
+三、音乐的流动感与层次变化
+四、结尾留下的听觉印象
+五、听感不确定之处"""
 
 GM_PROGRAM_NAMES = {
     0: "Acoustic Grand Piano",
@@ -78,7 +78,7 @@ GM_PROGRAM_NAMES = {
     40: "Violin",
     42: "Cello",
     48: "String Ensemble 1",
-    89: "Warm Pad",
+    89: "Warm Pad",\n    107: "Koto",\n    14: "Tubular Bells",
 }
 
 PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
@@ -717,7 +717,7 @@ def main() -> int:
             "cpu_threads_requested": CPU_THREADS,
             "prompt_language": "English",
             "report_language": "Simplified Chinese",
-            "review_profile": "audio-only listening observation v6",
+            "review_profile": "blind subjective listening impression v8",
             "archive_sha256_expected": os.environ.get(
                 "MOSS_HOT_STEP_ARCHIVE_SHA256", HOT_STEP_CPU_SHA256
             ),
@@ -852,8 +852,8 @@ def main() -> int:
             # MOSS receives only the rendered audio and the neutral listening task.
             # No MMD, MIDI, track list, section labels, key, tempo or composition notes
             # are passed into the model prompt or inference arguments.
-            review["runtime"]["review_profile"] = "blind audio listening observation v7"
-            review["runtime"]["prompt_version"] = 7
+            review["runtime"]["review_profile"] = "blind subjective listening impression v8"
+            review["runtime"]["prompt_version"] = 8
             prompt_text = build_model_prompt()
             review["runtime"]["prompt_sha256"] = hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
             prompt_file.write_text(prompt_text, encoding="utf-8")
