@@ -125,10 +125,10 @@ jobs:
           同一份 MMD/MIDI 分别使用两套 SoundFont 渲染，音频均以 CC BY-NC-SA 4.0 发布。
 
           - Canonical MIDI SHA-256: ${fluid_midi_sha}
-          - FluidR3 GM：`imperial-garden-fluidr3-${short_sha}.flac`（FLAC SHA-256: ${fluid_sha}）
-          - MuseScore General 0.2：`imperial-garden-musescore-general-${short_sha}.flac`（FLAC SHA-256: ${muse_sha}）
-          - 音频许可：`LICENSE-CC-BY-NC-SA-4.0.txt`
-          - 音源署名与第三方声明：`THIRD_PARTY_NOTICES.txt`
+          - FluidR3 GM asset: imperial-garden-fluidr3-${short_sha}.flac (FLAC SHA-256: ${fluid_sha})
+          - MuseScore General 0.2 asset: imperial-garden-musescore-general-${short_sha}.flac (FLAC SHA-256: ${muse_sha})
+          - Audio license: LICENSE-CC-BY-NC-SA-4.0.txt
+          - SoundFont attribution and third-party notices: THIRD_PARTY_NOTICES.txt
 
           MuseScore General 音源本体不随 Release 分发；其 MIT 许可不会被 FLAC 的 CC 许可替代。
           Source commit: ${GITHUB_SHA}
