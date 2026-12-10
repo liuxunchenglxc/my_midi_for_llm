@@ -481,14 +481,28 @@ def main() -> int:
                         report["normalization"]["output_integrated_lufs"] = integrated_lufs
                         report["normalization"]["output_true_peak_dbfs"] = true_peak_dbfs
 
-                        if not -19.0 <= integrated_lufs <= -17.0:
-                            raise ValueError(f"Integrated loudness outside target window: {integrated_lufs} LUFS")
+                        # Verify constant-gain behavior rather than requiring an
+                        # unreachable LUFS target when the true-peak ceiling limits gain.
+                        expected_output_lufs = input_lufs + applied_gain_db
+                        loudness_delta = abs(integrated_lufs - expected_output_lufs)
+                        report["normalization"]["expected_output_integrated_lufs"] = round(expected_output_lufs, 2)
+                        report["normalization"]["loudness_target_reachable"] = (
+                            requested_gain_db <= peak_limited_gain_db
+                        )
+                        report["normalization"]["output_vs_expected_lufs_delta"] = round(loudness_delta, 2)
+                        if loudness_delta > 0.5:
+                            raise ValueError(
+                                "Constant-gain loudness verification failed: "
+                                f"expected {expected_output_lufs:.1f} LUFS, measured {integrated_lufs:.1f} LUFS"
+                            )
                         if true_peak_dbfs > -0.5:
                             raise ValueError(f"True peak exceeds safe ceiling: {true_peak_dbfs} dBFS")
 
                         recorder.note(
                             "Loudness verification", "success",
-                            f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak; constant gain preserves dynamic range",
+                            f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak; "
+                            f"{'LUFS target reached' if requested_gain_db <= peak_limited_gain_db else 'gain limited by true-peak ceiling'}; "
+                            "constant gain preserves dynamic range",
                         )
                         report["flac_sha256"] = sha256(FLAC)
 
