@@ -1,4 +1,4 @@
-name: Three-arrangement blind listening experiment
+name: Three independent garden arrangements and blind listening
 
 on:
   push:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   experiment:
-    name: Render 6 FLACs, publish 3 MIDIs and collect 18 blind reviews
+    name: Render 6 FLACs, validate note differences, publish 3 MIDIs and collect 6 blind reviews
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -29,27 +29,29 @@ jobs:
       - name: Initialize self-contained run summary
         run: |
           {
-            echo "# 御苑闲庭 · 三种编曲 × 双音源 · 18 份盲听实验"
+            echo "# 御苑闲庭 · 三套独立编曲 × 双音源 · 6 份盲听实验"
             echo
             echo "- **源码提交：** ${GITHUB_SHA}"
-            echo "- **编曲版本：** Harp（竖琴主导）、Piano（钢琴主导）、Violin（小提琴主导）"
+            echo "- **编曲版本：** 曲水流音（Harp）、晴阶拾步（Piano）、花径清歌（Violin）"
             echo "- **音色库：** FluidR3 GM、MuseScore General 0.2"
-            echo "- **盲听采样：** 每份音频使用 seed 271828、314159、161803，temperature 0.7"
-            echo "- **实验规模：** 3 种编曲 × 2 种音色库 × 3 个随机种子 = 18 份报告"
-            echo "- **MOSS：** MOSS-Music-8B-Instruct；默认 CPU / Q4_K_M 语言模型 + F16 音频塔"
+            echo "- **共同音高：** D、E、F#、A、B 五声音高"
+            echo "- **听感目标：** 温暖、明朗、轻盈、从容，并有连续自然的前进感"
+            echo "- **盲听边界：** MOSS 只接收音频和中性提示词，不接收创作目标或源文件"
+            echo "- **差异验收：** 三组总谱与主奏旋律两两差异均需达到 38.2%"
+            echo "- **MOSS：** 每份音频一个 seed 271828，temperature 0.7；共 6 份报告"
             echo
             echo "## 实验矩阵"
             echo
             echo "| 编曲 | 音色库 | 随机种子 | 报告编号 |"
-            echo "|---|---|---|---|"
-            echo "| Harp | FluidR3 GM | 271828 / 314159 / 161803 | 01–03 |"
-            echo "| Harp | MuseScore General 0.2 | 271828 / 314159 / 161803 | 04–06 |"
-            echo "| Piano | FluidR3 GM | 271828 / 314159 / 161803 | 07–09 |"
-            echo "| Piano | MuseScore General 0.2 | 271828 / 314159 / 161803 | 10–12 |"
-            echo "| Violin | FluidR3 GM | 271828 / 314159 / 161803 | 13–15 |"
-            echo "| Violin | MuseScore General 0.2 | 271828 / 314159 / 161803 | 16–18 |"
+            echo "|---|---|---:|---:|"
+            echo "| 曲水流音 / Harp | FluidR3 GM | 271828 | 01 |"
+            echo "| 曲水流音 / Harp | MuseScore General 0.2 | 271828 | 02 |"
+            echo "| 晴阶拾步 / Piano | FluidR3 GM | 271828 | 03 |"
+            echo "| 晴阶拾步 / Piano | MuseScore General 0.2 | 271828 | 04 |"
+            echo "| 花径清歌 / Violin | FluidR3 GM | 271828 | 05 |"
+            echo "| 花径清歌 / Violin | MuseScore General 0.2 | 271828 | 06 |"
             echo
-            echo "下面逐份记录模型实际生成的听感正文。每个标题都标明编曲、音色库和 seed；即使不下载 Artifact，也可以直接阅读和比较全部 18 份结果。"
+            echo "下面逐份记录模型实际生成的听感正文。模型不会看到创作目标；是否吻合，以其对音频的自然描述为准。"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -76,7 +78,8 @@ jobs:
             scripts/build.py \
             scripts/music_review.py \
             scripts/analyze_audio.py \
-            scripts/mmd_compiler.py
+            scripts/mmd_compiler.py \\
+            scripts/validate_arrangements.py
 
       - name: Download and verify MuseScore General
         id: musescore_soundfont
@@ -103,6 +106,11 @@ jobs:
             [piano]="compositions/variants/imperial_garden_piano.mmd"
             [violin]="compositions/variants/imperial_garden_violin.mmd"
           )
+          declare -A leads=(
+            [harp]="harp"
+            [piano]="piano"
+            [violin]="violin"
+          )
           for variant in harp piano violin; do
             src="${sources[$variant]}"
             fluid_dir="build/$variant/fluidr3"
@@ -110,6 +118,7 @@ jobs:
 
             echo "::group::Compile and render $variant with FluidR3 GM"
             EXPERIMENT_VARIANT="$variant" \
+              EXPERIMENT_LEAD_TRACK="${leads[$variant]}" \
               EXPERIMENT_SOUNDFONT_ID="fluidr3" \
               EXPERIMENT_SOUNDFONT_LABEL="FluidR3 GM" \
               SOURCE_FILE="$src" BUILD_DIR="$fluid_dir" \
@@ -119,6 +128,7 @@ jobs:
 
             echo "::group::Render $variant with MuseScore General 0.2"
             EXPERIMENT_VARIANT="$variant" \
+              EXPERIMENT_LEAD_TRACK="${leads[$variant]}" \
               EXPERIMENT_SOUNDFONT_ID="musescore_general" \
               EXPERIMENT_SOUNDFONT_LABEL="MuseScore General 0.2" \
               SOURCE_FILE="$src" BUILD_DIR="$muse_dir" \
@@ -138,6 +148,7 @@ jobs:
             exit 1
           fi
           echo "Verified: $midi_count canonical MIDI files and $flac_count FLAC files."
+          python scripts/validate_arrangements.py --build-dir build --threshold 38.2 --output build/arrangement_difference.json
 
       - name: Publish six FLACs and three canonical MIDIs as individual Release assets
         env:
@@ -161,11 +172,15 @@ jobs:
           cp licenses/THIRD_PARTY_NOTICES.txt "$asset_dir/"
 
           cat > "$RUNNER_TEMP/release-notes.md" <<EOF
-          ## 御苑闲庭 · 三种编曲 × 双音源
+          ## 御苑闲庭 · 三套独立编曲 × 双音源
 
           源码提交：$GITHUB_SHA
 
-          本 Release 提供 6 份独立 FLAC（3 种编曲 × 2 种 SoundFont）和 3 份对应 MIDI。每份 MIDI 与同名编曲的两种音色库 FLAC 配套；同一编曲的两种渲染使用同一份 MIDI。
+          - 曲水流音：竖琴主奏，Koto 回应与短拨弦低音。
+          - 晴阶拾步：钢琴双手节奏型与明亮切分旋律。
+          - 花径清歌：小提琴歌唱性主题与短促拨弦脉冲。
+
+          本 Release 提供 6 份独立 FLAC（3 套独立编曲 × 2 种 SoundFont）和 3 份对应 MIDI。CI 已验证三组总谱与主奏旋律的两两音符差异均不低于 38.2%。
 
           所有 FLAC 和 MIDI 均作为独立文件上传，没有将音频塞进 ZIP。FLAC 适用随附的 CC BY-NC-SA 4.0 音频许可声明；该声明不扩展到 MIDI 或 SoundFont。
           EOF
@@ -192,9 +207,9 @@ jobs:
             echo "- **MIDI 对应关系：** 每种编曲一份 MIDI，分别对应 FluidR3 GM 和 MuseScore General 0.2 两份 FLAC。"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run 18 seeded blind MOSS reviews
+      - name: Run 6 blind MOSS reviews
         env:
-          SEEDS: "271828 314159 161803"
+          SEED: "271828"
         run: |
           set -euo pipefail
           failures=0
@@ -209,39 +224,36 @@ jobs:
                 continue
               fi
 
-              # One PCM WAV per rendered audio condition; all three seeds reuse it.
               wav_path="$RUNNER_TEMP/moss-input-$variant-$soundfont.wav"
               if ! ffmpeg -hide_banner -loglevel error -y \
                 -i "$source_dir/imperial_garden.flac" -map 0:a:0 -vn \
                 -ac 2 -ar 48000 -c:a pcm_s16le "$wav_path"; then
                 echo "::error::MOSS input WAV conversion failed: $wav_path"
                 failures=1
+                continue
               fi
 
-              for seed in $SEEDS; do
-                review_index=$((review_index + 1))
-                review_dir="build/reviews/$variant/$soundfont/seed-$seed"
-                mkdir -p "$review_dir"
-                echo "::group::MOSS $review_index/18 · $variant / $soundfont / seed $seed"
-                MOSS_BUILD_DIR="$review_dir" \
-                  MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
-                  MOSS_AUDIO_WAV_PATH="$wav_path" \
-                  MOSS_MIDI_PATH="build/$variant/fluidr3/imperial_garden.mid" \
-                  MOSS_BUILD_REPORT_PATH="$source_dir/report.json" \
-                  MOSS_VARIANT="$variant" \
-                  MOSS_SOURCE_MMD="$source_mmd" \
-                  MOSS_SOUNDFONT_ID="$soundfont" \
-                  MOSS_REVIEW_INDEX="$review_index" \
-                  MOSS_SEED="$seed" MOSS_TEMPERATURE="0.7" \
-                  python scripts/music_review.py || failures=1
+              review_index=$((review_index + 1))
+              review_dir="build/reviews/$variant/$soundfont/seed-$SEED"
+              mkdir -p "$review_dir"
+              echo "::group::MOSS $review_index/6 · $variant / $soundfont / seed $SEED"
+              MOSS_BUILD_DIR="$review_dir" \
+                MOSS_AUDIO_PATH="$source_dir/imperial_garden.flac" \
+                MOSS_AUDIO_WAV_PATH="$wav_path" \
+                MOSS_MIDI_PATH="build/$variant/fluidr3/imperial_garden.mid" \
+                MOSS_BUILD_REPORT_PATH="$source_dir/report.json" \
+                MOSS_VARIANT="$variant" \
+                MOSS_SOURCE_MMD="$source_mmd" \
+                MOSS_SOUNDFONT_ID="$soundfont" \
+                MOSS_REVIEW_INDEX="$review_index" \
+                MOSS_SEED="$SEED" MOSS_TEMPERATURE="0.7" \
+                python scripts/music_review.py || failures=1
 
-                if [[ ! -s "$review_dir/music_review.md" || ! -s "$review_dir/music_review.json" ]]; then
-                  echo "::error::MOSS Markdown or JSON report missing: $review_dir"
-                  failures=1
-                fi
-                echo "::endgroup::"
-              done
-
+              if [[ ! -s "$review_dir/music_review.md" || ! -s "$review_dir/music_review.json" ]]; then
+                echo "::error::MOSS Markdown or JSON report missing: $review_dir"
+                failures=1
+              fi
+              echo "::endgroup::"
               rm -f "$wav_path"
             done
           done
@@ -249,12 +261,11 @@ jobs:
           md_count=$(find build/reviews -type f -name 'music_review.md' | wc -l)
           json_count=$(find build/reviews -type f -name 'music_review.json' | wc -l)
           echo "MOSS report count: Markdown=$md_count JSON=$json_count"
-          if [[ "$review_index" -ne 18 || "$md_count" -ne 18 || "$json_count" -ne 18 ]]; then
-            echo "::error::Expected exactly 18 identified Markdown and JSON reports."
+          if [[ "$review_index" -ne 6 || "$md_count" -ne 6 || "$json_count" -ne 6 ]]; then
+            echo "::error::Expected exactly 6 identified Markdown and JSON reports."
             failures=1
           fi
 
-          # No render WAV or shared MOSS PCM WAV should enter the uploaded analysis bundle.
           find build -type f -name '*.wav' -delete
           if [[ "$failures" -ne 0 ]]; then exit 1; fi
 
@@ -267,6 +278,7 @@ jobs:
             compositions/variants/imperial_garden_harp.mmd
             compositions/variants/imperial_garden_piano.mmd
             compositions/variants/imperial_garden_violin.mmd
+            build/arrangement_difference.json
             build/harp/fluidr3/imperial_garden.mid
             build/piano/fluidr3/imperial_garden.mid
             build/violin/fluidr3/imperial_garden.mid
@@ -296,10 +308,10 @@ jobs:
             echo
             echo "## 本次运行交付说明"
             echo
-            echo "- **Summary：** 上方包含 6 个渲染条件的构建检查和 18 份逐份标识的 MOSS 听感正文，可直接在本页面阅读，无需下载 Artifact。"
-            echo "- **Release：** 成功渲染后发布 6 份独立 FLAC、3 份独立 MIDI；MIDI 与两种音源版本的同名编曲配套。"
-            echo "- **Analysis Artifact：** 只包含 18 份 Markdown/JSON、6 份构建/频谱诊断、3 份 canonical MIDI、3 份 MMD 源文件及许可声明。"
-            echo "- **明确排除：** 6 份 FLAC、Float32 渲染 WAV、18 次推理的 PCM16 WAV、重复 MIDI/构建报告、模型权重和 SoundFont。"
-            echo "- **临时音频：** 每个渲染条件只转换一次 PCM16 WAV，供对应三个随机种子共用，随后删除。"
-            echo "- **独立性说明：** 三个 seed 是同一模型对同一音频的重复采样，不是三名独立听众。"
+            echo "- **Summary：** 上方包含 6 个渲染条件的构建检查、三组总谱/主奏差异率和 6 份逐份标识的 MOSS 听感正文。"
+            echo "- **音符验收：** 三组编曲的完整总谱和主奏旋律两两差异均需达到 38.2%；不以换音色、力度或轨道名充数。"
+            echo "- **Release：** 成功渲染并通过差异验收后发布 6 份独立 FLAC、3 份独立 MIDI。"
+            echo "- **Analysis Artifact：** 包含 6 份 Markdown/JSON、6 份构建/频谱诊断、1 份差异报告、3 份 canonical MIDI、3 份 MMD 源文件及许可声明。"
+            echo "- **明确排除：** 6 份 FLAC、Float32 渲染 WAV、6 份临时 MOSS PCM16 WAV、重复文件、模型权重和 SoundFont。"
+            echo "- **MOSS：** 每个渲染条件盲听一次；只有出现实质性矛盾时才追加采样。"
           } >> "$GITHUB_STEP_SUMMARY"
