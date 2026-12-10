@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "compositions" / "imperial_garden.mmd"
+SOURCE = Path(os.environ.get("SOURCE_FILE", str(ROOT / "compositions" / "imperial_garden.mmd"))).expanduser().resolve()
 BUILD = Path(os.environ.get("BUILD_DIR", str(ROOT / "build")))
 MIDI = BUILD / "imperial_garden.mid"
 WAV = BUILD / "imperial_garden.wav"
