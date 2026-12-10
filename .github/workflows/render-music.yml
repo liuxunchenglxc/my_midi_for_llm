@@ -80,6 +80,7 @@ jobs:
             scripts/analyze_audio.py \
             scripts/mmd_compiler.py \
             scripts/validate_arrangements.py
+          python -m unittest discover -s tests -v
 
       - name: Download and verify MuseScore General
         id: musescore_soundfont
