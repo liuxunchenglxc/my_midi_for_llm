@@ -561,11 +561,16 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     audio_hash = str(audio_info.get("sha256", "unknown"))
     duration = audio_info.get("duration_seconds")
     temperature = inference.get("temperature", os.environ.get("MOSS_TEMPERATURE", "0.7"))
+    try:
+        index_label = f"{int(index):02d}/18"
+    except (TypeError, ValueError):
+        index_label = f"{index}/18"
     title = f"{variant_label} / {soundfont_label} / seed {seed}"
     lines = [
         f"# {title}",
         "",
-        f"- 实验编号：**{index}/18**",
+        f"- 实验编号：**{index_label}**",
+        f"- 报告文件：'{REPORT_MD}'",
         f"- 编曲版本：{variant_label}",
         f"- 音色库：{soundfont_label}",
         f"- 随机种子：'{seed}'；temperature：'{temperature}'",
@@ -601,7 +606,7 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
 
     summary = [
-        f"### {index}/18 · {title}",
+        f"### {index_label} · {title}",
         "",
         f"- **编曲版本：** {variant_label}（{experiment.get('variant', 'unknown')}）",
         f"- **音色库：** {soundfont_label}（{experiment.get('soundfont_id', 'unknown')}）",
@@ -609,6 +614,7 @@ def persist(review: dict[str, Any], body: str = "") -> None:
         f"- **输入音频：** '{AUDIO.name}'",
         f"- **音频 SHA-256：** '{audio_hash}'",
         f"- **源 MMD：** '{experiment.get('source_mmd', 'unknown')}'",
+        f"- **报告文件：** '{REPORT_MD}'",
         f"- **状态：** **{review.get('status', 'unknown')}**",
         "- **模型：** MOSS-Music-8B-Instruct / "
         + str(review.get("language_model_quantization", "Q4_K_M"))
