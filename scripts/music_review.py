@@ -523,6 +523,29 @@ def append_summary(markdown: str) -> None:
         with Path(summary_path).open("a", encoding="utf-8") as stream:
             stream.write(markdown.rstrip() + "\n")
 
+def experiment_labels(review: dict[str, Any]) -> tuple[str, str, str, str]:
+    experiment = review.get("experiment", {})
+    variant_id = str(experiment.get("variant", "unknown"))
+    soundfont_id = str(experiment.get("soundfont_id", "unknown"))
+    seed = str(experiment.get("seed", "unknown"))
+    index = str(experiment.get("review_index", "?"))
+    variant_labels = {
+        "harp": "Harp（竖琴主导）",
+        "piano": "Piano（钢琴主导）",
+        "violin": "Violin（小提琴主导）",
+    }
+    soundfont_labels = {
+        "fluidr3": "FluidR3 GM",
+        "musescore_general": "MuseScore General 0.2",
+    }
+    return (
+        variant_labels.get(variant_id, variant_id),
+        soundfont_labels.get(soundfont_id, soundfont_id),
+        seed,
+        index,
+    )
+
+
 def persist(review: dict[str, Any], body: str = "") -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
     REPORT_JSON.write_text(
@@ -531,23 +554,36 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     )
 
     runtime = review.get("runtime", {})
+    experiment = review.get("experiment", {})
+    variant_label, soundfont_label, seed, index = experiment_labels(review)
+    audio_info = review.get("audio", {})
+    inference = review.get("inference", {})
+    audio_hash = str(audio_info.get("sha256", "unknown"))
+    duration = audio_info.get("duration_seconds")
+    temperature = inference.get("temperature", os.environ.get("MOSS_TEMPERATURE", "0.7"))
+    title = f"{variant_label} / {soundfont_label} / seed {seed}"
     lines = [
-        "# MOSS-Music 听觉观察",
+        f"# {title}",
         "",
-        "- 状态：**" + str(review.get("status", "unknown")) + "**",
+        f"- 实验编号：**{index}/18**",
+        f"- 编曲版本：{variant_label}",
+        f"- 音色库：{soundfont_label}",
+        f"- 随机种子：'{seed}'；temperature：'{temperature}'",
+        f"- 源 MMD：'{experiment.get('source_mmd', 'unknown')}'",
+        f"- 输入音频：'{AUDIO.name}'",
+        f"- 音频 SHA-256：'{audio_hash}'",
+        f"- 状态：**{review.get('status', 'unknown')}**",
         "- 模型：MOSS-Music-8B-Instruct，"
         + str(review.get("language_model_quantization", "Q4_K_M"))
         + " 语言模型 + F16 音频塔",
         "- 推理引擎：HOT-Step CPP " + HOT_STEP_VERSION + "，"
         + str(runtime.get("backend", "CPU")) + " / GGML",
-        "- 输入：" + str(AUDIO),
     ]
     if runtime.get("device"):
         lines.append("- 计算设备：" + str(runtime["device"]))
-    duration = review.get("audio", {}).get("duration_seconds")
     if duration is not None:
         lines.append("- 音频时长：" + format(duration, ".2f") + " 秒")
-    lines.extend(["", "## 听觉观察", ""])
+    lines.extend(["", "## MOSS 盲听原文", ""])
     if body.strip():
         lines.append(body.strip())
     elif review.get("error"):
@@ -559,44 +595,37 @@ def persist(review: dict[str, Any], body: str = "") -> None:
         "## 职责边界",
         "",
         "MOSS 只描述这段音频中实际可听到的内容，不读取 MMD/MIDI，不核对创作意图，不提出修改指令，也不决定作品是否合格。",
-        "GPT 将听觉观察与 MMD、MIDI 事件、FFT/STFT、色度图和动态曲线交叉核对，并负责最终判断及 MMD 修改。",
+        "编曲判断由 GPT 结合 MMD、MIDI、FFT/STFT、色度图和动态曲线完成。",
         "",
     ])
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
 
-    if BUILD_REPORT.exists():
-        try:
-            build_report = json.loads(BUILD_REPORT.read_text(encoding="utf-8"))
-            build_report["music_review"] = review
-            BUILD_REPORT.write_text(
-                json.dumps(build_report, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-        except Exception as exc:
-            log("could not merge into build/report.json: " + str(exc))
-
     summary = [
-        "## MOSS-Music 听觉观察",
+        f"### {index}/18 · {title}",
         "",
-        "- 状态：**" + str(review.get("status", "unknown")) + "**",
-        "- 模型：MOSS-Music-8B-Instruct（"
+        f"- **编曲版本：** {variant_label}（{experiment.get('variant', 'unknown')}）",
+        f"- **音色库：** {soundfont_label}（{experiment.get('soundfont_id', 'unknown')}）",
+        f"- **随机种子：** '{seed}'；temperature：'{temperature}'",
+        f"- **输入音频：** '{AUDIO.name}'",
+        f"- **音频 SHA-256：** '{audio_hash}'",
+        f"- **源 MMD：** '{experiment.get('source_mmd', 'unknown')}'",
+        f"- **状态：** **{review.get('status', 'unknown')}**",
+        "- **模型：** MOSS-Music-8B-Instruct / "
         + str(review.get("language_model_quantization", "Q4_K_M"))
-        + " + F16 Audio Tower）",
-        "- 运行方式：HOT-Step CPP ace-caption / "
+        + " + F16 Audio Tower",
+        "- **运行环境：** HOT-Step CPP " + HOT_STEP_VERSION + " / "
         + str(runtime.get("backend", "CPU"))
         + ((" / " + str(runtime.get("device"))) if runtime.get("device") else ""),
     ]
     if duration is not None:
-        summary.append("- 音频时长：" + format(duration, ".2f") + " 秒")
-    summary.extend([
-        "",
-        body.strip() if body.strip() else str(review.get("error", "无听觉观察文本。")),
-        "",
-        "MOSS 提供听觉观测；编曲判断和 MMD 修改由 GPT 负责。",
-        "",
-    ])
+        summary.append("- **时长：** " + format(duration, ".2f") + " 秒")
+    summary.extend(["", "#### 听感记录", ""])
+    if body.strip():
+        summary.append(body.strip())
+    else:
+        summary.append(str(review.get("error", "本次运行没有生成听觉观察文本。")))
+    summary.extend(["", "---", ""])
     append_summary("\n".join(summary))
-
 
 def run_command(
     command: list[str],
