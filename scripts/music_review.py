@@ -76,9 +76,13 @@ PROMPT = """请只根据你实际听到的音频，写一份主观的盲听感�
 
 GM_PROGRAM_NAMES = {
     0: "Acoustic Grand Piano",
+    8: "Celesta",
+    32: "Acoustic Bass",
     4: "Electric Piano 1",
     40: "Violin",
     42: "Cello",
+    45: "Pizzicato Strings",
+    46: "Orchestral Harp",
     48: "String Ensemble 1",
     89: "Warm Pad",
     107: "Koto",
