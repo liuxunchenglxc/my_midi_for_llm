@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = ROOT / "build"
+BUILD = Path(os.environ.get("MOSS_BUILD_DIR", str(ROOT / "build")))
 RUNTIME_KERNEL = "moss-music-runtime"
 REVIEW_KERNEL = "moss-music-review"
 KAGGLE_PUSH_TIMEOUT = 7200
@@ -25,7 +25,7 @@ KAGGLE_CLI_VERSION = "2.2.5"
 AUDIO_URL = os.environ.get(
     "MOSS_AUDIO_URL",
     "https://github.com/liuxunchenglxc/my_midi_for_llm/"
-    "releases/download/latest-audio/imperial_garden.flac",
+    "releases/download/latest-audio/imperial-garden-fluidr3.flac",
 )
 
 
@@ -430,7 +430,7 @@ def save_skipped(reason):
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "model": "OpenMOSS-Team/MOSS-Music-8B-Instruct",
         "reason": reason,
-        "runtime": {"backend": "Kaggle CUDA", "review_profile": "evidence-first listening diagnosis"},
+        "runtime": {"backend": "Kaggle CUDA", "review_profile": "blind subjective listening impression v8"},
     }
     (BUILD / "music_review.json").write_text(
         json.dumps(review, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
