@@ -81,6 +81,10 @@ jobs:
             scripts/mmd_compiler.py \
             scripts/validate_arrangements.py
           python -m unittest discover -s tests -v
+          # Validate every complete score before downloading the large SoundFont or rendering.
+          mmdc validate compositions/variants/imperial_garden_harp.mmd
+          mmdc validate compositions/variants/imperial_garden_piano.mmd
+          mmdc validate compositions/variants/imperial_garden_violin.mmd
 
       - name: Download and verify MuseScore General
         id: musescore_soundfont
