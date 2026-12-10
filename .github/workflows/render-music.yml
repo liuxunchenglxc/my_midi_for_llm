@@ -88,6 +88,7 @@ jobs:
         id: build_musescore_general
         env:
           BUILD_DIR: build/musescore_general
+          MIDI_INPUT: build/fluidr3/imperial_garden.mid
           SOUNDFONT: ${{ steps.musescore_soundfont.outputs.soundfont_path }}
           SOUNDFONT_NAME: MuseScore General 0.2
         run: python scripts/build.py
