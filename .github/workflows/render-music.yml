@@ -185,7 +185,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run independent blind MOSS listening for both renders
-        if: always() && steps.build_fluidr3.outcome == 'success' && steps.build_musescore_general.outcome == 'success'
+        if: always() && steps.build_fluidr3.outcome == 'success' && steps.build_musescore_general.outcome == 'success' && (inputs.review_backend != 'kaggle' || steps.publish_flac.outcome == 'success')
         continue-on-error: true
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
