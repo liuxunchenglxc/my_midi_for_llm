@@ -24,12 +24,14 @@ def collect(path: Path):
     all_events = Counter()
     by_track = defaultdict(Counter)
     programs = defaultdict(list)
+    max_tick = 0
     for index, track in enumerate(midi.tracks):
         name = track.name or f"track_{index}"
         tick = 0
         active = defaultdict(list)
         for msg in track:
             tick += msg.time
+            max_tick = max(max_tick, tick)
             if msg.type == "program_change":
                 programs[name].append(msg.program)
             elif msg.type == "note_on" and msg.velocity > 0:
@@ -50,6 +52,12 @@ def collect(path: Path):
             raise ValueError(f"Unreleased MIDI notes in {path}/{name}: {dangling}")
     if not all_events:
         raise ValueError(f"No note events found in {path}")
+    expected_ticks = 48 * 4 * midi.ticks_per_beat
+    if max_tick != expected_ticks:
+        raise ValueError(f"Expected exactly 48 bars ({expected_ticks} ticks), found {max_tick} ticks in {path}")
+    unique_programs = {program for values in programs.values() for program in values}
+    if len(unique_programs) < 6:
+        raise ValueError(f"Expected at least 6 distinct GM instruments, found {len(unique_programs)} in {path}")
     if any(pitch % 12 not in D_MAJOR for _, pitch, _ in all_events):
         raise ValueError(f"Out-of-D-major note found in {path}")
     return all_events, dict(by_track), {
@@ -141,7 +149,7 @@ def main():
             f"| {'PASS' if item['pass'] else 'FAIL'} |"
         )
     summary = "## 三套独立编曲的音符差异验收\n\n" + "\n".join(rows)
-    summary += f"\n\n阈值：{args.threshold:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。"
+    summary += f"\n\n差异范围：{args.min_difference:.1f}%–{args.max_difference:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。每套作品另须恰好 48 小节、至少 6 种 GM 乐器，并且所有音高属于 D 大调音阶。"
     summary += f"\n\n**总体结果：{'PASS' if result['passed'] else 'FAIL'}**。"
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
