@@ -37,7 +37,7 @@ jobs:
             echo "- **共同音高：** D、E、F#、A、B 五声音高"
             echo "- **听感目标：** 温暖、明朗、轻盈、从容，并有连续自然的前进感"
             echo "- **盲听边界：** MOSS 只接收音频和中性提示词，不接收创作目标或源文件"
-            echo "- **差异验收：** 三组总谱与主奏旋律两两差异均需达到 38.2%"
+            echo "- **差异验收：** 三组总谱与主奏旋律两两差异均须处于 38.2%–61.8%"
             echo "- **MOSS：** 每份音频一个 seed 271828，temperature 0.7；共 6 份报告"
             echo
             echo "## 实验矩阵"
@@ -153,7 +153,7 @@ jobs:
             exit 1
           fi
           echo "Verified: $midi_count canonical MIDI files and $flac_count FLAC files."
-          python scripts/validate_arrangements.py --build-dir build --threshold 38.2 --output build/arrangement_difference.json
+          python scripts/validate_arrangements.py --build-dir build --min-difference 38.2 --max-difference 61.8 --output build/arrangement_difference.json
 
       - name: Publish six FLACs and three canonical MIDIs as individual Release assets
         env:
@@ -185,7 +185,7 @@ jobs:
           - 晴阶拾步：钢琴双手节奏型与明亮切分旋律。
           - 花径清歌：小提琴歌唱性主题与短促拨弦脉冲。
 
-          本 Release 提供 6 份独立 FLAC（3 套独立编曲 × 2 种 SoundFont）和 3 份对应 MIDI。CI 已验证三组总谱与主奏旋律的两两音符差异均不低于 38.2%。
+          本 Release 提供 6 份独立 FLAC（3 套独立编曲 × 2 种 SoundFont）和 3 份对应 MIDI。CI 已验证三组总谱与主奏旋律的两两音符差异均处于 38.2%–61.8%。
 
           所有 FLAC 和 MIDI 均作为独立文件上传，没有将音频塞进 ZIP。FLAC 适用随附的 CC BY-NC-SA 4.0 音频许可声明；该声明不扩展到 MIDI 或 SoundFont。
           EOF
@@ -314,7 +314,7 @@ jobs:
             echo "## 本次运行交付说明"
             echo
             echo "- **Summary：** 上方包含 6 个渲染条件的构建检查、三组总谱/主奏差异率和 6 份逐份标识的 MOSS 听感正文。"
-            echo "- **音符验收：** 三组编曲的完整总谱和主奏旋律两两差异均需达到 38.2%；不以换音色、力度或轨道名充数。"
+            echo "- **音符验收：** 三组编曲的完整总谱和主奏旋律两两差异均须处于 38.2%–61.8%；不以换音色、力度或轨道名充数。"
             echo "- **Release：** 成功渲染并通过差异验收后发布 6 份独立 FLAC、3 份独立 MIDI。"
             echo "- **Analysis Artifact：** 包含 6 份 Markdown/JSON、6 份构建/频谱诊断、1 份差异报告、3 份 canonical MIDI、3 份 MMD 源文件及许可声明。"
             echo "- **明确排除：** 6 份 FLAC、Float32 渲染 WAV、6 份临时 MOSS PCM16 WAV、重复文件、模型权重和 SoundFont。"
