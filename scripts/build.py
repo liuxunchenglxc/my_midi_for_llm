@@ -43,6 +43,12 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def describe_key_signature(message: Any) -> dict[str, str]:
+    """Normalize Mido's key string (for example, 'D' or 'Dm') into key and mode."""
+    key = str(message.key)
+    return {"key": key, "mode": "minor" if key.endswith("m") else "major"}
+
+
 class BuildRecorder:
     def __init__(self) -> None:
         self.steps: list[dict[str, Any]] = []
@@ -141,7 +147,7 @@ def inspect_midi(path: Path) -> dict[str, Any]:
                     if is_featured_melody:
                         melody_violations.append(violation)
             elif message.type == "key_signature":
-                key_signatures.append({"track": track_name, "key": message.key, "mode": message.mode})
+                key_signatures.append({"track": track_name, **describe_key_signature(message)})
             elif message.type == "program_change":
                 programs.append(
                     {"track": index, "channel": message.channel + 1, "program": message.program}
