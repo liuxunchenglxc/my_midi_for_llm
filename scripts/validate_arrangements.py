@@ -12,9 +12,9 @@ from typing import Any
 import mido
 
 VARIANTS = {
-    "harp": {"lead": "harp", "label": "曲水流音（竖琴主奏）"},
-    "piano": {"lead": "piano", "label": "晴阶拾步（钢琴主奏）"},
-    "violin": {"lead": "violin", "label": "花径清歌（小提琴主奏）"},
+    "harp": {"lead": "harp", "label": "海棠映日（竖琴主奏）"},
+    "piano": {"lead": "piano", "label": "晴光拾阶（钢琴主奏）"},
+    "violin": {"lead": "violin", "label": "花影流光（小提琴主奏）"},
 }
 D_MAJOR_PENTATONIC = {2, 4, 6, 9, 11}
 
