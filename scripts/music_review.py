@@ -566,9 +566,9 @@ def persist(review: dict[str, Any], body: str = "") -> None:
     duration = audio_info.get("duration_seconds")
     temperature = inference.get("temperature", os.environ.get("MOSS_TEMPERATURE", "0.7"))
     try:
-        index_label = f"{int(index):02d}/18"
+        index_label = f"{int(index):02d}/06"
     except (TypeError, ValueError):
-        index_label = f"{index}/18"
+        index_label = f"{index}/06"
     title = f"{variant_label} / {soundfont_label} / seed {seed}"
     lines = [
         f"# {title}",
