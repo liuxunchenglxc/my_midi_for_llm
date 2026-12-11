@@ -149,6 +149,17 @@ def main():
             f"| {'PASS' if item['pass'] else 'FAIL'} |"
         )
     summary = "## 三套独立编曲的音符差异验收\n\n" + "\n".join(rows)
+    track_rows = [
+        "| 编曲 | 主奏轨道 | 各轨道音符事件数 | 总计 |",
+        "|---|---|---|---:|",
+    ]
+    for variant, meta in VARIANTS.items():
+        info = result["variants"][variant]
+        per_track = "、".join(f"{name}: {count}" for name, count in info["tracks"].items())
+        track_rows.append(
+            f"| {variant} | {meta['lead']} | {per_track} | {info['note_event_count']} |"
+        )
+    summary += "\n\n## 各声部音符事件数\n\n" + "\n".join(track_rows)
     summary += f"\n\n差异范围：{args.min_difference:.1f}%–{args.max_difference:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。每套作品另须恰好 48 小节、至少 6 种 GM 乐器，并且所有音高属于 D 大调五声音阶（D、E、F#、A、B）。"
     summary += f"\n\n**总体结果：{'PASS' if result['passed'] else 'FAIL'}**。"
     path = os.environ.get("GITHUB_STEP_SUMMARY")
