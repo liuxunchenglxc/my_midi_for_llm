@@ -115,6 +115,7 @@ def inspect_midi(path: Path) -> dict[str, Any]:
     melody_tracks_checked: list[str] = []
     arrangement_violations: list[dict[str, Any]] = []
     arrangement_tracks_checked: list[str] = []
+    key_signatures: list[dict[str, str]] = []
     configured_lead_track = os.environ.get("EXPERIMENT_LEAD_TRACK", "").strip().lower()
 
     for index, track in enumerate(midi.tracks):
@@ -139,6 +140,8 @@ def inspect_midi(path: Path) -> dict[str, Any]:
                     arrangement_violations.append(violation)
                     if is_featured_melody:
                         melody_violations.append(violation)
+            elif message.type == "key_signature":
+                key_signatures.append({"track": track_name, "key": message.key, "mode": message.mode})
             elif message.type == "program_change":
                 programs.append(
                     {"track": index, "channel": message.channel + 1, "program": message.program}
@@ -172,6 +175,12 @@ def inspect_midi(path: Path) -> dict[str, Any]:
         "note_on_count": note_on_count,
         "duration_seconds": round(midi.length, 3),
         "program_changes": programs,
+        "key_signatures": key_signatures,
+        "key_signature_validation": {
+            "expected": "D major",
+            "found": key_signatures,
+            "valid": bool(key_signatures) and all(item["key"] == "D" and item["mode"] == "major" for item in key_signatures),
+        },
         "melody_scale_validation": scale_validation,
         "arrangement_scale_validation": arrangement_scale_validation,
     }
@@ -349,6 +358,10 @@ def main() -> int:
                             raise ValueError(
                                 f"Composition is unexpectedly short: {report['midi']['duration_seconds']} seconds"
                             )
+                        key_check = report["midi"]["key_signature_validation"]
+                        if not key_check["valid"]:
+                            raise ValueError(f"MIDI must declare D major key signature; found {key_check['found']}")
+                        recorder.note("D major key signature verification", "success", "D major key signature verified")
                         scale_check = report["midi"]["melody_scale_validation"]
                         if not scale_check["valid"]:
                             raise ValueError(

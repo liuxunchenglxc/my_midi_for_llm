@@ -12,11 +12,11 @@ from typing import Any
 import mido
 
 VARIANTS = {
-    "harp": {"lead": "harp", "label": "曲水流音（竖琴主奏）"},
-    "piano": {"lead": "piano", "label": "晴阶拾步（钢琴主奏）"},
-    "violin": {"lead": "violin", "label": "花径清歌（小提琴主奏）"},
+    "harp": {"lead": "harp", "label": "海棠映日（竖琴主奏）"},
+    "piano": {"lead": "piano", "label": "晴光拾阶（钢琴主奏）"},
+    "violin": {"lead": "violin", "label": "花影流光（小提琴主奏）"},
 }
-D_MAJOR = {1, 2, 4, 6, 7, 9, 11}
+D_MAJOR_PENTATONIC = {2, 4, 6, 9, 11}
 
 
 def collect(path: Path):
@@ -58,8 +58,8 @@ def collect(path: Path):
     unique_programs = {program for values in programs.values() for program in values}
     if len(unique_programs) < 6:
         raise ValueError(f"Expected at least 6 distinct GM instruments, found {len(unique_programs)} in {path}")
-    if any(pitch % 12 not in D_MAJOR for _, pitch, _ in all_events):
-        raise ValueError(f"Out-of-D-major note found in {path}")
+    if any(pitch % 12 not in D_MAJOR_PENTATONIC for _, pitch, _ in all_events):
+        raise ValueError(f"Out-of-D-major-pentatonic note found in {path}")
     return all_events, dict(by_track), {
         "track_count": len(midi.tracks),
         "note_event_count": sum(all_events.values()),
@@ -149,7 +149,7 @@ def main():
             f"| {'PASS' if item['pass'] else 'FAIL'} |"
         )
     summary = "## 三套独立编曲的音符差异验收\n\n" + "\n".join(rows)
-    summary += f"\n\n差异范围：{args.min_difference:.1f}%–{args.max_difference:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。每套作品另须恰好 48 小节、至少 6 种 GM 乐器，并且所有音高属于 D 大调音阶。"
+    summary += f"\n\n差异范围：{args.min_difference:.1f}%–{args.max_difference:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。每套作品另须恰好 48 小节、至少 6 种 GM 乐器，并且所有音高属于 D 大调五声音阶（D、E、F#、A、B）。"
     summary += f"\n\n**总体结果：{'PASS' if result['passed'] else 'FAIL'}**。"
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
