@@ -45,11 +45,11 @@ jobs:
             echo "| 编曲 | 音色库 | 随机种子 | 报告编号 |"
             echo "|---|---|---:|---:|"
             echo "| 海棠映日 / Harp | FluidR3 GM | 271828 | 01 |"
-            echo "| 曲水流音 / Harp | MuseScore General 0.2 | 271828 | 02 |"
+            echo "| 海棠映日 / Harp | MuseScore General 0.2 | 271828 | 02 |"
             echo "| 晴光拾阶 / Piano | FluidR3 GM | 271828 | 03 |"
-            echo "| 晴阶拾步 / Piano | MuseScore General 0.2 | 271828 | 04 |"
+            echo "| 晴光拾阶 / Piano | MuseScore General 0.2 | 271828 | 04 |"
             echo "| 花影流光 / Violin | FluidR3 GM | 271828 | 05 |"
-            echo "| 花径清歌 / Violin | MuseScore General 0.2 | 271828 | 06 |"
+            echo "| 花影流光 / Violin | MuseScore General 0.2 | 271828 | 06 |"
             echo
             echo "下面逐份记录模型实际生成的听感正文。模型不会看到创作目标；是否吻合，以其对音频的自然描述为准。"
             echo
