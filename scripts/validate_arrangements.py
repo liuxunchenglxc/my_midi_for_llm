@@ -16,7 +16,7 @@ VARIANTS = {
     "piano": {"lead": "piano", "label": "晴阶拾步（钢琴主奏）"},
     "violin": {"lead": "violin", "label": "花径清歌（小提琴主奏）"},
 }
-PENTATONIC = {2, 4, 6, 9, 11}
+D_MAJOR = {1, 2, 4, 6, 7, 9, 11}
 
 
 def collect(path: Path):
@@ -24,12 +24,14 @@ def collect(path: Path):
     all_events = Counter()
     by_track = defaultdict(Counter)
     programs = defaultdict(list)
+    max_tick = 0
     for index, track in enumerate(midi.tracks):
         name = track.name or f"track_{index}"
         tick = 0
         active = defaultdict(list)
         for msg in track:
             tick += msg.time
+            max_tick = max(max_tick, tick)
             if msg.type == "program_change":
                 programs[name].append(msg.program)
             elif msg.type == "note_on" and msg.velocity > 0:
@@ -50,8 +52,14 @@ def collect(path: Path):
             raise ValueError(f"Unreleased MIDI notes in {path}/{name}: {dangling}")
     if not all_events:
         raise ValueError(f"No note events found in {path}")
-    if any(pitch % 12 not in PENTATONIC for _, pitch, _ in all_events):
-        raise ValueError(f"Out-of-scale note found in {path}")
+    expected_ticks = 48 * 4 * midi.ticks_per_beat
+    if max_tick != expected_ticks:
+        raise ValueError(f"Expected exactly 48 bars ({expected_ticks} ticks), found {max_tick} ticks in {path}")
+    unique_programs = {program for values in programs.values() for program in values}
+    if len(unique_programs) < 6:
+        raise ValueError(f"Expected at least 6 distinct GM instruments, found {len(unique_programs)} in {path}")
+    if any(pitch % 12 not in D_MAJOR for _, pitch, _ in all_events):
+        raise ValueError(f"Out-of-D-major note found in {path}")
     return all_events, dict(by_track), {
         "track_count": len(midi.tracks),
         "note_event_count": sum(all_events.values()),
@@ -67,7 +75,7 @@ def difference(a: Counter, b: Counter):
     return round(100 * (1 - shared / max(na, nb)), 3), shared, na, nb
 
 
-def validate(build_dir: Path, threshold: float):
+def validate(build_dir: Path, minimum: float, maximum: float):
     parsed = {}
     for variant, meta in VARIANTS.items():
         path = build_dir / variant / "fluidr3" / "imperial_garden.mid"
@@ -98,14 +106,15 @@ def validate(build_dir: Path, threshold: float):
                 "lead_difference_percent": lead[0],
                 "lead_shared_events": lead[1],
                 "a_lead_notes": lead[2], "b_lead_notes": lead[3],
-                "pass": total[0] >= threshold and lead[0] >= threshold,
+                "pass": minimum <= total[0] <= maximum and minimum <= lead[0] <= maximum,
             }
             pairs.append(row)
             if not row["pass"]:
-                failures.append(f"{a}/{b}: total={total[0]}%, lead={lead[0]}% (required {threshold}%)")
+                failures.append(f"{a}/{b}: total={total[0]}%, lead={lead[0]}% (required {minimum}%–{maximum}%)")
 
     result = {
-        "threshold_percent": threshold,
+        "minimum_difference_percent": minimum,
+        "maximum_difference_percent": maximum,
         "event_identity": ["absolute_onset_tick", "pitch", "duration_ticks"],
         "ignored_fields": ["velocity", "program", "track_name", "channel"],
         "variants": {key: parsed[key][2] for key in names},
@@ -119,10 +128,11 @@ def validate(build_dir: Path, threshold: float):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
-    parser.add_argument("--threshold", type=float, default=38.2)
+    parser.add_argument("--min-difference", type=float, default=38.2)
+    parser.add_argument("--max-difference", type=float, default=61.8)
     parser.add_argument("--output", type=Path, default=Path("build/arrangement_difference.json"))
     args = parser.parse_args()
-    result = validate(args.build_dir, args.threshold)
+    result = validate(args.build_dir, args.min_difference, args.max_difference)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -139,7 +149,7 @@ def main():
             f"| {'PASS' if item['pass'] else 'FAIL'} |"
         )
     summary = "## 三套独立编曲的音符差异验收\n\n" + "\n".join(rows)
-    summary += f"\n\n阈值：{args.threshold:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。"
+    summary += f"\n\n差异范围：{args.min_difference:.1f}%–{args.max_difference:.1f}%；事件身份只使用绝对起点、音高和时值，忽略音量、音色、轨道名和 channel。每套作品另须恰好 48 小节、至少 6 种 GM 乐器，并且所有音高属于 D 大调音阶。"
     summary += f"\n\n**总体结果：{'PASS' if result['passed'] else 'FAIL'}**。"
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
