@@ -29,13 +29,13 @@ jobs:
       - name: Initialize self-contained run summary
         run: |
           {
-            echo "# 御苑闲庭 · 三套独立编曲 × 双音源 · 6 份盲听实验"
+            echo "# 御苑闲庭 · 三套 48 小节 D 大调编曲 × 双音源 · 6 份盲听实验"
             echo
             echo "- **源码提交：** ${GITHUB_SHA}"
-            echo "- **编曲版本：** 曲水流音（Harp）、晴阶拾步（Piano）、花径清歌（Violin）"
+            echo "- **编曲版本：** 海棠映日（Harp）、晴光拾阶（Piano）、花影流光（Violin）"
             echo "- **音色库：** FluidR3 GM、MuseScore General 0.2"
-            echo "- **共同音高：** D、E、F#、A、B 五声音高"
-            echo "- **听感目标：** 温暖、明朗、轻盈、从容，并有连续自然的前进感"
+            echo "- **共同调性：** D 大调（D、E、F#、G、A、B、C#）"
+            echo "- **听感目标：** 明媚阳光穿过轻柔海棠：明亮、温暖、轻盈、舒展，保持清楚的大调归属"
             echo "- **盲听边界：** MOSS 只接收音频和中性提示词，不接收创作目标或源文件"
             echo "- **差异验收：** 三组总谱与主奏旋律两两差异均须处于 38.2%–61.8%"
             echo "- **MOSS：** 每份音频一个 seed 271828，temperature 0.7；共 6 份报告"
@@ -44,11 +44,11 @@ jobs:
             echo
             echo "| 编曲 | 音色库 | 随机种子 | 报告编号 |"
             echo "|---|---|---:|---:|"
-            echo "| 曲水流音 / Harp | FluidR3 GM | 271828 | 01 |"
+            echo "| 海棠映日 / Harp | FluidR3 GM | 271828 | 01 |"
             echo "| 曲水流音 / Harp | MuseScore General 0.2 | 271828 | 02 |"
-            echo "| 晴阶拾步 / Piano | FluidR3 GM | 271828 | 03 |"
+            echo "| 晴光拾阶 / Piano | FluidR3 GM | 271828 | 03 |"
             echo "| 晴阶拾步 / Piano | MuseScore General 0.2 | 271828 | 04 |"
-            echo "| 花径清歌 / Violin | FluidR3 GM | 271828 | 05 |"
+            echo "| 花影流光 / Violin | FluidR3 GM | 271828 | 05 |"
             echo "| 花径清歌 / Violin | MuseScore General 0.2 | 271828 | 06 |"
             echo
             echo "下面逐份记录模型实际生成的听感正文。模型不会看到创作目标；是否吻合，以其对音频的自然描述为准。"
@@ -181,9 +181,9 @@ jobs:
 
           源码提交：$GITHUB_SHA
 
-          - 曲水流音：竖琴主奏，Koto 回应与短拨弦低音。
-          - 晴阶拾步：钢琴双手节奏型与明亮切分旋律。
-          - 花径清歌：小提琴歌唱性主题与短促拨弦脉冲。
+          - 海棠映日：竖琴主奏，长笛回应，弦乐和低音托底，拨弦与马林巴点彩。
+          - 晴光拾阶：钢琴弱起切分，长笛回应，弦乐和拨弦构成轻快织体。
+          - 花影流光：小提琴歌唱性主题，钢琴、大提琴、长笛、拨弦和 Vibraphone 衬托。
 
           本 Release 提供 6 份独立 FLAC（3 套独立编曲 × 2 种 SoundFont）和 3 份对应 MIDI。CI 已验证三组总谱与主奏旋律的两两音符差异均处于 38.2%–61.8%。
 
