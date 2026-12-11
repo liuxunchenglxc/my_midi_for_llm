@@ -2,110 +2,174 @@
 
 这是一个以 MIDI Markdown（MMD）为权威音乐源文件、由 GPT 负责作曲与修改、由 Python 和 GitHub Actions 负责编译、双音源渲染、盲听记录及音频诊断的音乐实验仓库。
 
-当前保留三套**从零创作、彼此独立**的 48 小节完整编曲。三套作品共享 D 大调与相同的听觉意象，但采用不同的主题旋律、节奏句法、主奏乐器和声部织体。
+当前保留三套**从零创作、彼此独立**的 48 小节完整编曲。三套作品共享 D 大调和春日庭园意象，但分别采用不同的主题旋律、节奏句法、主奏乐器与声部织体：
 
-| 版本 | 主奏与配器 | 音乐组织 |
-|---|---|---|
-| 海棠映日（Harp） | 竖琴、低音、弦乐、长笛、拨弦、马林巴 | 流动分解句、上行跳跃与短促回应 |
-| 晴光拾阶（Piano） | 钢琴、低音、弦乐、长笛、拨弦、Celesta | 弱起切分、错位节奏与明亮和弦回应 |
-| 花影流光（Violin） | 小提琴、大提琴、钢琴、长笛、拨弦、Vibraphone | 歌唱性长短句、跨小节呼吸与声部接力 |
+| 版本 | 主奏体系 | 速度 | 音乐组织 |
+|---|---|---:|---|
+| 海棠映日（Harp） | 竖琴主题、长笛回应、弦乐与低音托底、拨弦和马林巴点彩 | 100 BPM | 连续分解动机、短句接力与变形再现 |
+| 晴光拾阶（Piano） | 钢琴切分主题、长笛回应、弦乐和拨弦、Celesta 点彩 | 104 BPM | 弱起与切分、双手节奏对答、和弦点句与节奏移位 |
+| 花影流光（Violin） | 小提琴歌唱性主题、钢琴、大提琴、长笛、拨弦和 Vibraphone | 96 BPM | 跨小节长短句、呼吸式停顿、声部接力与主题回归 |
 
-三套作品均使用 **D 大调**：D、E、F#、G、A、B、C#。这是完整的大调音阶，不是 D 宫五声音阶；和声以 D、G、A 大三和弦为核心，避免小调和弦及小调旋律重心。
+三套作品均使用 **D 大调**：D、E、F#、G、A、B、C#，不再以 D 宫五声音阶限制旋律。和声以 D、G、A 大三和弦为核心，保持明确的大调重心。每套作品使用至少 6 种不同 GM 乐器，优先采用 FluidR3 GM 与 MuseScore General 中成熟的标准音色。
 
 ## 创作目标与听感验收
 
-核心意象是**明媚的阳光穿过轻柔的海棠**。听感应当明亮、温暖、轻盈、舒展，有自然的前进感和清楚的大调归属。不是忧郁、沉思、孤独、庄严或长时间悬浮，也不是机械地堆叠高音与快速音符来制造“明亮”。
+作品目标是让盲听者自然感受到**明媚的阳光穿过轻柔的海棠**：明亮、温暖、轻盈、舒展，并有自然的前进感和清楚的大调归属。音乐应当有可辨识的步伐、清楚的旋律句法、段落变化和明确的收束。
 
-作品必须通过旋律本身表达目标：有可记忆的主题、有方向的乐句、有呼吸和回应、有段落发展，并在 D 大调中明确收束。MOSS 仍只执行音频盲听，不接收创作目标、MMD、MIDI、轨道清单、调性或版本名称；它描述听感，不负责作曲或提出修改方案。
+需要避免的偏移包括忧郁、孤独、沉思、庄严、长时间悬浮、缺乏脉动，以及未解决式的开放结尾。不能只在 MMD 注释中写明目标；这些特征必须真实出现在渲染后的声音里。
 
-## 本轮作曲标准
+MOSS 仍然执行**音频盲听**：模型只接收当前渲染音频和统一的中性听感提示词，不接收创作目标、MMD、MIDI、轨道列表、乐器清单、段落标签或版本名称。这样可以检验音乐能否在不被提示的情况下自然传达基本气质。模型报告是主观观察，不是客观真值；乐器识别、调性、速度等细节若与 MIDI 不符，不应当作为事实采信。
+
+## 作曲实验方法（本轮执行标准）
 
 - **长度：** 每套恰好 48 小节，4/4 拍。
-- **调性：** D 大调，完整使用 D、E、F#、G、A、B、C#；不得再以五声音阶替代大调。
-- **和声：** 以 D、G、A 大三和弦构建清晰的主—下属—属—主关系；避免 Bm、Em 等小调和弦成为段落支点。
-- **配器：** 每套至少 6 种不同 GM 乐器，优先选用 FluidR3 GM 与 MuseScore General 中成熟、稳定的音色。
-- **作曲：** 三套必须具有独立的主题、节奏身份、旋律发展与声部关系；不能用同一首曲子换音色冒充不同作品。
+- **调性：** D 大调，完整使用 D、E、F#、G、A、B、C#；不得以五声音阶替代大调。
+- **和声：** 以 D、G、A 大三和弦建立清晰的主—下属—属—主关系，避免小调和弦成为段落支点。
+- **配器：** 每套至少 6 种不同 GM 乐器；优先使用两套音色库中成熟、稳定的标准音色。
 - **曲式：** 1–4 小节引入，5–12 小节主题，13–20 小节展开，21–28 小节桥段，29–36 小节发展，37–44 小节主题再现，45–48 小节尾声。
-- **收束：** 末段回归 D 大调主和弦，避免开放式或未解决结尾。
 
-## 音符差异率：38.2%–61.8%
+三个版本必须是三个完整的作曲方案，而不是乐器消融、音色替换或随机音符变体。每个版本都要落实：
 
-三套编曲两两比较，**总谱差异率和主奏旋律差异率都必须落在 38.2%–61.8% 的闭区间内**。低于下限说明作品过于相似；高于上限则说明共享的音乐材料过少，不符合本实验对共同创作主题与独立表达的要求。
+- **主题材料：** 有辨识度的核心动机，以及动机的重复、变奏、扩展和回归。
+- **旋律句法：** 乐句起点、呼吸位置、发展方向和句尾落点；避免持续下行、机械循环和无意义跳音。
+- **节奏组织：** 各版本采用不同的节奏身份，包括脉动、弱起/切分、长短音比例和疏密变化。
+- **声部关系：** 伴奏不能机械复制主旋律；应承担低音推进、对位、呼应、节奏支撑或留白。
+- **曲式过程：** 引入主题、形成对比、发展材料、回归主题并完成收束。段落标记只是说明，音乐本身必须听得出变化。
 
-事件身份仍按绝对起点（MIDI tick）、音高和时值（tick）计算；力度、音色、轨道名和 channel 不参与差异计算。重复音符按多重集合匹配。差异率只用于约束作品之间的材料关系，不能替代听感和作曲质量判断。
+本轮三种作曲构思：
+
+1. **Harp / 曲水流音：** 连续、清晰的分解动机建立流动主题；Koto 在错开的节拍位置回应，低音形成稳定步伐，发展段将主题拆成短句接力。
+2. **Piano / 晴阶拾步：** 弱起、切分和双手交替构成节奏身份；低音与拨弦声部补充律动，Celesta 只标记少数句尾。
+3. **Violin / 花径清歌：** 跨小节的歌唱性长短句构成主题；拨弦提供轻盈脉冲，Koto 只在旋律呼吸处回答，发展段通过片段接力和音域扩展推进。
+
+**每轮流程：** GPT 独立完成三个完整总谱 → 编译 canonical MIDI → 双音源渲染 → MOSS 只听实际音频并描述听感 → GPT 对照创作目标、MIDI、FFT/STFT、色度图和动态曲线判断 → 下一轮重新作曲。MOSS 不负责作曲、不提出编曲方案，也不接收创作目标或源文件。
+
+**判断边界：** 38.2% 音符事件差异率只证明 MIDI 事件不相同，不证明作曲质量或音乐构思独立。它是防止简单复制的最低机器门槛，不是作曲验收指标。真正验收看主题是否可辨识、乐句是否自然、声部是否各司其职、段落是否形成过程，以及盲听是否接近目标听感。
+
+## 音符差异门槛
+
+三套编曲不允许只是同一首曲子的换音色、换力度或少量加音。CI 会读取三份 canonical MIDI，逐对比较三套总谱，并单独比较主奏旋律。
+
+音符事件定义为：**绝对起点（MIDI tick）、MIDI 音高、音符时值（tick）**。力度、音色、轨道名称和 MIDI channel 不参与差异计算；重复音符使用多重集合匹配。
+
+差异率定义为：
+
+`100 × (1 − 两版完全相同音符事件的多重集合交集数量 / 两版较大的音符总数)`
+
+**三组两两比较的总谱差异率和主奏旋律差异率都必须处于 38.2%–61.8% 的闭区间。** 低于下限说明作品过于相似；高于上限则说明共享音乐材料不足。 不满足任意一项，构建在发布音频前失败。该门槛只防止逐音符复制，不能替代作曲实验，也不能证明音乐构思有实质差异。精确数值写入 `build/arrangement_difference.json` 和 GitHub Actions Summary。
 
 ## 音乐源文件与构建
 
-三份 MMD 是唯一音乐源文件：
+三份 MMD 是唯一的音乐源文件：
 
 - [Harp：compositions/variants/imperial_garden_harp.mmd](compositions/variants/imperial_garden_harp.mmd)
 - [Piano：compositions/variants/imperial_garden_piano.mmd](compositions/variants/imperial_garden_piano.mmd)
 - [Violin：compositions/variants/imperial_garden_violin.mmd](compositions/variants/imperial_garden_violin.mmd)
 
-每套 MMD 编译一份 canonical MIDI；同一份 MIDI 分别由 FluidR3 GM 与 MuseScore General 0.2 渲染，得到 6 份 FLAC、6 份频谱/动态诊断和 6 份独立 MOSS 盲听报告。
+原始基线文件 [compositions/imperial_garden.mmd](compositions/imperial_garden.mmd) 保留作为历史参考，不会覆盖本轮三套新作品。
 
-## 音源版本与许可
+每套 MMD 编译一份 canonical MIDI；同一份 MIDI 分别交给两套 SoundFont 渲染：
+
+```text
+3 份独立 MMD
+  → 3 份 canonical MIDI
+  → 每份 MIDI 分别渲染：
+       ├─ FluidSynth + FluidR3 GM
+       │    → FLAC + FFT/STFT、色度图、动态曲线
+       └─ FluidSynth + MuseScore General 0.2
+            → FLAC + FFT/STFT、色度图、动态曲线
+6 份 FLAC → 每份音频 1 次中性 MOSS 盲听 → 6 份报告
+```
+
+构建脚本逐轨检查全部有音高音符是否属于 D、E、F#、A、B，并单独验证本版本声明的主奏声部。FLAC 使用恒定增益校准，目标为 -20 LUFS，真峰值不超过 -1 dBTP；不使用动态压缩，以保留编曲自身的强弱变化。每份 FLAC 写入并验证音频标签、CC BY-NC-SA 4.0 license URL、响度和时长，然后生成三种 FFT/STFT 频谱图、色度图和 RMS 动态曲线。
+
+### 音源版本与许可
 
 | 音源 | 用途 | 音源许可 | 获取方式 |
 |---|---|---|---|
 | FluidR3 GM | 基准渲染 | MIT | Ubuntu 的 fluid-soundfont-gm 软件包 |
 | MuseScore General 0.2 | 对照渲染 | MIT | 官方 OSUOSL 下载，SHA-256 固定校验 |
 
-SoundFont 本体许可与使用它渲染出的 FLAC 许可是两个不同层次。随附的 CC BY-NC-SA 4.0 音频许可声明只适用于 Release 中的 FLAC，不自动扩展到 MMD、MIDI、构建代码或 SoundFont 本体。
+MuseScore General 0.2 的 SF2 文件约 216 MB，构建从官方镜像下载并按固定 SHA-256 校验；文件通过 GitHub Actions Cache 缓存，不提交到仓库，也不随 Release 分发。许可及音源作者/样本来源署名见 [licenses/THIRD_PARTY_NOTICES.txt](licenses/THIRD_PARTY_NOTICES.txt)。
+
+SoundFont 本体的许可与使用它渲染出的 FLAC 许可是两个不同层次。MIT 许可继续适用于音源本体；本仓库不会把 SoundFont 本体重新标记为 CC BY-NC-SA。
 
 ## 听觉反馈：MOSS 是耳朵，不是编曲决策者
 
-每份 FLAC 独立交给 MOSS-Music 进行一次中性盲听：
+每份 FLAC 都独立交给 MOSS-Music 进行一次中性盲听：
 
-- 3 套编曲 × 2 种音色库 × 1 个固定 seed = 6 份报告。
-- MOSS 只接收音频和统一的中性听感提示词，不接收 MMD、MIDI、乐器清单、调性、速度、版本名称或创作意图。
-- MOSS 描述第一印象、氛围、突出声音、流动感、层次变化和结尾印象；不猜测乐理参数、不提出修改方案、不做质量评分。
-- GPT 负责将听感报告与实际音频、MMD、MIDI、FFT/STFT、色度图和动态曲线交叉核对，再决定是否修改。
+- 3 种编曲 × 2 种音色库 × 1 个固定 seed = **6 份报告**。
+- 当前 seed：271828；temperature：0.7。
+- MOSS 只接收当前音频和统一的中性听感提示词，不接收 MMD、MIDI、轨道列表、乐器清单、段落标记、调性、速度、编曲版本名称或创作意图。
+- MOSS 描述第一印象、氛围、突出的声音与音色、流动感、层次变化和结尾印象；不猜测乐理参数、不提出修改方案、不做质量评分。
+- GPT 负责判断报告是否与实际音频、MMD、MIDI、FFT/STFT、色度图和动态曲线相符，再决定是否修改。
+- 一次盲听用于初步筛查，不将同一模型的重复采样伪装成独立听众。只有音源之间出现实质性矛盾时，才追加采样。
+
+MOSS 使用 HOT-Step CPP v1.6.0。默认 Actions CPU 路径使用 Q4_K_M 语言模型和 F16 音频塔。
 
 ## GitHub Actions Summary
 
-Summary 是实验的主要可读报告入口，包含实验提交、三套编曲、两种音色库、差异率验收、6 份完整 MOSS 听感正文、Release 地址和 Artifact 说明。即使 Artifact 过期或未下载，也应能直接在 Summary 中理解本轮结果。
+Actions 的 Summary 是本实验的主要可读报告入口，不要求先下载 Artifact 才能理解结果。Summary 包含：
+
+1. 实验提交 SHA、三套编曲、两种音色库和固定随机种子。
+2. 六个渲染条件各自的构建检查，标题明确标记版本和 SoundFont。
+3. 三组两两总谱差异率、主奏旋律差异率及 38.2% 验收结果。
+4. 每份 MOSS 报告的独立标题，例如 **Harp / FluidR3 GM / seed 271828**。
+5. 每份报告的版本、音色库、随机种子、输入 FLAC 文件名与 SHA-256、状态、模型和运行环境。
+6. **6 份 MOSS 实际生成的完整听感正文**。
+7. Release 地址、9 份音乐资产的组成、Artifact 内容和中间文件排除情况。
+
+即使 Artifact 过期、下载失败或用户不下载，仍可直接在 Actions Summary 中逐份阅读和比较全部盲听报告。
 
 ## Release：FLAC 与 MIDI 分别提供
 
-每次 6 份 FLAC 全部构建、验收成功后，工作流创建按源码提交固定的 GitHub Release：
+每次六份 FLAC 全部构建、验收成功后，工作流创建一个按源码提交固定的 GitHub Release：
 
-- 6 份独立 FLAC：每套编曲对应 FluidR3 GM 与 MuseScore General 0.2 两种渲染。
-- 3 份独立 MIDI：每套编曲一份 canonical MIDI。
-- FLAC、MIDI 均作为独立资产上传，不打包进 ZIP。
-- FLAC 适用随附的 CC BY-NC-SA 4.0 音频许可声明；该声明不扩展到 MIDI 或 SoundFont。
+- Git tag：`audio-<12位commit SHA>`
+- 6 份独立 FLAC：每种编曲分别提供 FluidR3 GM 和 MuseScore General 0.2 两个版本。
+- 3 份独立 MIDI：每种编曲一份 canonical MIDI，与该编曲的两份 FLAC 配套。
+- `AUDIO-CC-BY-NC-SA-4.0.txt`：FLAC 音频许可说明。
+- `THIRD_PARTY_NOTICES.txt`：SoundFont 第三方声明。
 
-## 实验分析 Artifact
+文件命名：
 
-Artifact 只保留诊断材料，不包含 FLAC 或临时 WAV：6 份 MOSS Markdown/JSON、6 份构建报告和日志、差异报告、6 组 FFT/STFT/色度/动态诊断、3 份 canonical MIDI、3 份 MMD 和许可声明。
+| 类型 | 命名模式 |
+|---|---|
+| MIDI | imperial-garden-<variant>-<12位commit SHA>.mid |
+| FluidR3 FLAC | imperial-garden-<variant>-fluidr3-<12位commit SHA>.flac |
+| MuseScore FLAC | imperial-garden-<variant>-musescore-general-<12位commit SHA>.flac |
+
+其中 variant 为 harp、piano 或 violin。同一编曲的两份 FLAC 共用相同 MIDI。九份 MIDI/FLAC 文件作为独立 Release 资产上传，**不把 FLAC 或 MIDI 打包进 ZIP**。
+
+**许可范围必须区分：**随附的 CC BY-NC-SA 4.0 音频许可声明只适用于 Release 中的 FLAC，不自动扩展到 MMD、MIDI、构建代码或 SoundFont 本体。
+
+Release 在六份渲染和音符差异验收均成功后发布；后续 MOSS 盲听失败不会撤销已经成功发布的 FLAC/MIDI。
+
+## 实验分析 Artifact：只保留诊断材料
+
+Actions Artifact 与音频 Release 分离。Artifact 不包含六份 FLAC，也不包含任何临时 WAV。
+
+Artifact 保留：
+
+- 6 份 music_review.md 和 6 份 music_review.json，目录按编曲、音色库和 seed 区分。
+- 6 份构建 report.json、6 份 build.log。
+- 1 份 arrangement_difference.json，记录总谱与主奏旋律的逐对差异。
+- 6 组 FFT/STFT 频谱图、色度图、动态曲线和对应 FFT JSON。
+- 3 份 canonical MIDI 和 3 份实验 MMD 源文件。
+- FLAC 许可说明和第三方声明。
+
+Artifact 明确排除：6 份 FLAC、Float32 渲染 WAV、6 份临时 MOSS PCM16 WAV、重复文件、模型权重和 SoundFont。Artifact 保留期为 30 天。
 
 ## 工作流触发与失败处理
 
-- main 分支上的 MMD、构建脚本、依赖、许可文件或工作流变更触发完整实验。
+- main 分支上的 MMD、构建脚本、依赖、许可文件或工作流变更会触发完整实验。
 - PR 分支不会触发这条 main push 工作流；合并到 main 后才构建。
-- 每套作品必须恰好 48 小节、D 大调，并至少使用 6 种不同 GM 乐器。
-- 三组总谱和主奏旋律的两两差异率均须处于 38.2%–61.8%；任何一项超出范围，构建在发布前失败。
-- 六份 FLAC 和三份 MIDI 通过验证后发布；MOSS 报告逐份标记版本、音色库、seed 和输入音频。
+- 三组完整编曲与主奏旋律的两两差异必须全部达到 38.2%，否则在发布前失败。
+- 六份 FLAC 和三份 MIDI 通过验证后发布不可变 Release。
+- MOSS 对每份音频运行一次；即使某次盲听失败，工作流仍会尝试上传已经生成的诊断 Artifact，Summary 会标记失败项。
+- Summary 始终写入实验设计、逐份听感正文、构建结果、差异验收、Release 地址和 Artifact 内容说明。
 
 ## 本地构建
-
-需要 Python 3.12+、FluidSynth、FluidR3 GM SoundFont、MuseScore General 0.2 SF2 和 FFmpeg。
-
-```bash
-sudo apt-get update
-sudo apt-get install -y fluidsynth fluid-soundfont-gm ffmpeg
-python -m pip install -r requirements.txt
-
-EXPERIMENT_VARIANT=harp \
-EXPERIMENT_LEAD_TRACK=harp \
-SOURCE_FILE=compositions/variants/imperial_garden_harp.mmd \
-BUILD_DIR=build/harp/fluidr3 \
-SOUNDFONT=/usr/share/sounds/sf2/FluidR3_GM.sf2 \
-SOUNDFONT_NAME="FluidR3 GM" python scripts/build.py
-
-python scripts/validate_arrangements.py --build-dir build --min-difference 38.2 --max-difference 61.8
-```
-
 
 需要 Python 3.12+、FluidSynth、FluidR3 GM SoundFont、MuseScore General 0.2 SF2 和 FFmpeg。
 
@@ -123,5 +187,5 @@ SOUNDFONT=/usr/share/sounds/sf2/FluidR3_GM.sf2 \
 SOUNDFONT_NAME="FluidR3 GM" python scripts/build.py
 
 # 比较三份 canonical MIDI 的总谱及主奏旋律差异
-python scripts/validate_arrangements.py --build-dir build --threshold 38.2
+python scripts/validate_arrangements.py --build-dir build --min-difference 38.2 --max-difference 61.8
 ```
