@@ -29,12 +29,12 @@ jobs:
       - name: Initialize self-contained run summary
         run: |
           {
-            echo "# 御苑闲庭 · 三套 48 小节 D 大调编曲 × 双音源 · 6 份盲听实验"
+            echo "# 御苑闲庭 · 三套 48 小节 D 大调五声音阶编曲 × 双音源 · 6 份盲听实验"
             echo
             echo "- **源码提交：** ${GITHUB_SHA}"
             echo "- **编曲版本：** 海棠映日（Harp）、晴光拾阶（Piano）、花影流光（Violin）"
             echo "- **音色库：** FluidR3 GM、MuseScore General 0.2"
-            echo "- **共同调性：** D 大调（D、E、F#、G、A、B、C#）"
+            echo "- **共同调性：** D 大调五声音阶（D、E、F#、A、B）"
             echo "- **听感目标：** 明媚阳光穿过轻柔海棠：明亮、温暖、轻盈、舒展，保持清楚的大调归属"
             echo "- **盲听边界：** MOSS 只接收音频和中性提示词，不接收创作目标或源文件"
             echo "- **差异验收：** 三组总谱与主奏旋律两两差异均须处于 38.2%–61.8%"
