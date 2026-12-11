@@ -16,7 +16,7 @@ VARIANTS = {
     "piano": {"lead": "piano", "label": "晴阶拾步（钢琴主奏）"},
     "violin": {"lead": "violin", "label": "花径清歌（小提琴主奏）"},
 }
-PENTATONIC = {2, 4, 6, 9, 11}
+D_MAJOR = {1, 2, 4, 6, 7, 9, 11}
 
 
 def collect(path: Path):
@@ -50,8 +50,8 @@ def collect(path: Path):
             raise ValueError(f"Unreleased MIDI notes in {path}/{name}: {dangling}")
     if not all_events:
         raise ValueError(f"No note events found in {path}")
-    if any(pitch % 12 not in PENTATONIC for _, pitch, _ in all_events):
-        raise ValueError(f"Out-of-scale note found in {path}")
+    if any(pitch % 12 not in D_MAJOR for _, pitch, _ in all_events):
+        raise ValueError(f"Out-of-D-major note found in {path}")
     return all_events, dict(by_track), {
         "track_count": len(midi.tracks),
         "note_event_count": sum(all_events.values()),
@@ -67,7 +67,7 @@ def difference(a: Counter, b: Counter):
     return round(100 * (1 - shared / max(na, nb)), 3), shared, na, nb
 
 
-def validate(build_dir: Path, threshold: float):
+def validate(build_dir: Path, minimum: float, maximum: float):
     parsed = {}
     for variant, meta in VARIANTS.items():
         path = build_dir / variant / "fluidr3" / "imperial_garden.mid"
@@ -98,14 +98,15 @@ def validate(build_dir: Path, threshold: float):
                 "lead_difference_percent": lead[0],
                 "lead_shared_events": lead[1],
                 "a_lead_notes": lead[2], "b_lead_notes": lead[3],
-                "pass": total[0] >= threshold and lead[0] >= threshold,
+                "pass": minimum <= total[0] <= maximum and minimum <= lead[0] <= maximum,
             }
             pairs.append(row)
             if not row["pass"]:
-                failures.append(f"{a}/{b}: total={total[0]}%, lead={lead[0]}% (required {threshold}%)")
+                failures.append(f"{a}/{b}: total={total[0]}%, lead={lead[0]}% (required {minimum}%–{maximum}%)")
 
     result = {
-        "threshold_percent": threshold,
+        "minimum_difference_percent": minimum,
+        "maximum_difference_percent": maximum,
         "event_identity": ["absolute_onset_tick", "pitch", "duration_ticks"],
         "ignored_fields": ["velocity", "program", "track_name", "channel"],
         "variants": {key: parsed[key][2] for key in names},
@@ -119,10 +120,11 @@ def validate(build_dir: Path, threshold: float):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build"))
-    parser.add_argument("--threshold", type=float, default=38.2)
+    parser.add_argument("--min-difference", type=float, default=38.2)
+    parser.add_argument("--max-difference", type=float, default=61.8)
     parser.add_argument("--output", type=Path, default=Path("build/arrangement_difference.json"))
     args = parser.parse_args()
-    result = validate(args.build_dir, args.threshold)
+    result = validate(args.build_dir, args.min_difference, args.max_difference)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
