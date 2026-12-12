@@ -276,17 +276,22 @@ def write_summary(report: dict[str, Any]) -> None:
         )
     stem_mix = report.get("stem_mix")
     if stem_mix:
-        lines.extend(["", "### 分轨响度诊断（相对增益前）", "",
-            "| 声部 | MIDI 音符 | Pan CC10 | 综合响度 LUFS | 真峰值 dBFS | 相对增益 dB | 增益后估计 LUFS |",
-            "|---|---:|---:|---:|---:|---:|---:|"])
+        reference=stem_mix.get("level_reference",{})
+        lines.extend(["", "### 分轨响度校准与距离增益", "",
+            "| 声部 | MIDI音符 | Pan CC10 | 原始 LUFS x_i | 对齐补偿 x_1-x_i | 距离增益 d_i | 实际增益 g_i | 处理后估计 y_i |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|"])
         for stem in stem_mix.get("stems", []):
             lines.append(f"| {stem['track']} | {stem['note_count']} | {stem['pan_cc10']} | "
-                f"{stem['pre_gain_integrated_lufs']:.1f} | {stem['pre_gain_true_peak_dbfs']:.1f} | "
-                f"{stem['relative_gain_db']:+.1f} | {stem['post_gain_estimated_integrated_lufs']:.1f} |")
+                f"{stem['pre_gain_integrated_lufs']:.1f} | {stem['level_match_gain_db']:+.1f} | "
+                f"{stem['distance_gain_db']:+.1f} | {stem['applied_gain_db']:+.1f} | "
+                f"{stem['post_gain_estimated_integrated_lufs']:.1f} |")
         pre=stem_mix.get("premaster_mix",{})
-        lines.extend(["",f"- 分轨数：{stem_mix.get('stem_count',0)}；分轨使用 32-bit float，再按 MMD 的 relative_gain_db 混合。",
+        lines.extend(["",
+            f"- 响度基准：第一条有音符的 MIDI 轨道 **{reference.get('track','unknown')}**，原始测量 {reference.get('integrated_loudness_lufs','unknown')} LUFS。",
+            "- 两阶段处理：先以第一轨为基准消除各音色自身的响度差，再应用 MMD 人工距离增益；公式 g_i = (x_1 - x_i) + d_i，因此 y_i = x_1 + d_i。",
+            f"- 分轨数：{stem_mix.get('stem_count',0)}；分轨以 32-bit float 渲染、校准并累加为 float32 预母带。",
             f"- 预母带混音：{pre.get('integrated_loudness_lufs','unknown')} LUFS / {pre.get('true_peak_dbfs','unknown')} dBFS true peak。",
-            "- 分轨响度只做测量，不自动归一到相同 LUFS，避免短促点缀音被抬到主奏响度。"])
+            "- 人工距离增益表只负责乐器的相对远近/层次，不负责补偿音色库音量差；每套 SoundFont 均独立测量第一轨并计算本轮补偿。"])
     lines.extend(["", "### 阶段记录", ""])
     for step in report["steps"]:
         lines.append(f"- **{step['status']}** — {step['name']}")
@@ -419,14 +424,14 @@ def main() -> int:
             soundfont = find_soundfont()
             render_ok = False
             if not fluidsynth:
-                recorder.note("Per-track float rendering and relative mixing", "failed", "fluidsynth executable not found")
+                recorder.note("Per-track float rendering, reference-level matching and distance mixing", "failed", "fluidsynth executable not found")
             elif not ffmpeg:
-                recorder.note("Per-track float rendering and relative mixing", "failed", "ffmpeg executable not found")
+                recorder.note("Per-track float rendering, reference-level matching and distance mixing", "failed", "ffmpeg executable not found")
             elif not soundfont:
-                recorder.note("Per-track float rendering and relative mixing", "failed", "General MIDI SoundFont not found")
+                recorder.note("Per-track float rendering, reference-level matching and distance mixing", "failed", "General MIDI SoundFont not found")
             else:
                 rendered = recorder.step(
-                    "Per-track float rendering and relative mixing",
+                    "Per-track float rendering, reference-level matching and distance mixing",
                     [sys.executable, str(ROOT / "scripts" / "render_stems.py"),
                      "--midi", str(MIDI), "--source", str(SOURCE),
                      "--soundfont", str(soundfont), "--output-wav", str(WAV), "--sample-rate", "48000"],
@@ -558,7 +563,7 @@ def main() -> int:
         "Pentatonic melody verification",
         "D pentatonic arrangement verification",
         "Loudness pre-analysis",
-        "Per-track float rendering and relative mixing",
+        "Per-track float rendering, reference-level matching and distance mixing",
         "FLAC encoding",
         "FLAC metadata verification",
         "Loudness verification",

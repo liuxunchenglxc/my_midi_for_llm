@@ -31,21 +31,29 @@ def note_tracks(midi: MidiFile) -> list[tuple[str,MidiTrack]]:
     if not found: raise ValueError("Canonical MIDI contains no pitched note tracks")
     return found
 
-def load_mix_config(source: Path,stem_names: list[str]) -> dict[str,float]:
+def load_distance_config(source: Path,stem_names: list[str]) -> dict[str,float]:
+    """Read authored per-track distance/placement trims (d_i), not level corrections."""
     mix=read_frontmatter(source).get("mix")
-    if not isinstance(mix,dict) or not isinstance(mix.get("relative_gain_db"),dict):
-        raise ValueError("MMD frontmatter must declare mix.relative_gain_db")
-    gains=mix["relative_gain_db"]
+    if not isinstance(mix,dict) or not isinstance(mix.get("distance_gain_db"),dict):
+        raise ValueError("MMD frontmatter must declare mix.distance_gain_db")
+    gains=mix["distance_gain_db"]
     missing=sorted(set(stem_names)-set(gains)); extra=sorted(set(gains)-set(stem_names))
-    if missing or extra: raise ValueError(f"Gain map must match every MIDI note track; missing={missing}, extra={extra}")
+    if missing or extra: raise ValueError(f"Distance map must match every MIDI note track; missing={missing}, extra={extra}")
     result={}
     for name in stem_names:
         try: value=float(gains[name])
-        except (TypeError,ValueError) as exc: raise ValueError(f"Invalid relative gain for {name!r}") from exc
+        except (TypeError,ValueError) as exc: raise ValueError(f"Invalid distance gain for {name!r}") from exc
         if not math.isfinite(value) or not -18<=value<=12:
-            raise ValueError(f"relative_gain_db for {name!r} must be finite and between -18 and +12 dB")
+            raise ValueError(f"distance_gain_db for {name!r} must be finite and between -18 and +12 dB")
         result[name]=value
     return result
+
+
+def calculate_applied_gain_db(anchor_lufs: float,stem_lufs: float,distance_gain_db: float) -> float:
+    """g_i = (x_1 - x_i) + d_i; y_i = x_1 + d_i."""
+    if not all(math.isfinite(value) for value in (anchor_lufs,stem_lufs,distance_gain_db)):
+        raise ValueError("Anchor, stem, and distance levels must all be finite")
+    return anchor_lufs-stem_lufs+distance_gain_db
 
 def build_stem_midi(source_midi: MidiFile,target_track: str) -> MidiFile:
     output=MidiFile(
@@ -97,8 +105,9 @@ def render(args: argparse.Namespace) -> dict[str,Any]:
     if not ffmpeg or not Path(ffmpeg).is_file(): raise FileNotFoundError("FFmpeg executable was not found")
     if not args.soundfont.is_file(): raise FileNotFoundError(f"SoundFont does not exist: {args.soundfont}")
     midi=MidiFile(args.midi,charset="utf-8"); tracks=note_tracks(midi)
-    gains=load_mix_config(args.source,[n for n,_ in tracks])
+    distance_gains=load_distance_config(args.source,[n for n,_ in tracks])
     mix=np.zeros((0,2),dtype=np.float64); stem_reports=[]
+    anchor_track=None; anchor_lufs=None
     with tempfile.TemporaryDirectory(prefix="midi-float-stems-") as temp_name:
         temp_dir=Path(temp_name)
         for index,(name,track) in enumerate(tracks,1):
@@ -109,34 +118,47 @@ def render(args: argparse.Namespace) -> dict[str,Any]:
             if not stem_wav.is_file() or stem_wav.stat().st_size<=44: raise RuntimeError(f"FluidSynth did not create a float WAV for {name}")
             audio=decode_float_stereo(stem_wav,ffmpeg,args.sample_rate)
             if float(np.max(np.abs(audio)))<=1e-9: raise RuntimeError(f"Stem {name!r} rendered as silence")
-            integrated,true_peak=measure_ebu_r128(stem_wav,ffmpeg); gain=gains[name]
+            integrated,true_peak=measure_ebu_r128(stem_wav,ffmpeg)
+            if not math.isfinite(integrated):
+                raise ValueError(f"Stem {name!r} has no finite integrated LUFS measurement")
+            if anchor_lufs is None:
+                anchor_track=name
+                anchor_lufs=integrated
+            distance_gain=distance_gains[name]
+            level_match_gain=anchor_lufs-integrated
+            applied_gain=calculate_applied_gain_db(anchor_lufs,integrated,distance_gain)
             sample_peak=float(np.max(np.abs(audio))); rms=float(np.sqrt(np.mean(np.square(audio,dtype=np.float64))))
             programs=[int(m.program) for m in track if m.type=="program_change"]
             pans=[int(m.value) for m in track if m.type=="control_change" and m.control==10]
             stem_reports.append({
                 "track":name,"gm_program_zero_based":programs[0] if programs else None,
                 "note_count":sum(1 for m in track if m.type=="note_on" and m.velocity>0),
-                "pan_cc10":pans[0] if pans else 64,"relative_gain_db":gain,
+                "pan_cc10":pans[0] if pans else 64,
                 "pre_gain_integrated_lufs":integrated,"pre_gain_true_peak_dbfs":true_peak,
                 "pre_gain_rms_dbfs":dbfs(rms),"pre_gain_sample_peak_dbfs":dbfs(sample_peak),
                 "pre_gain_crest_factor_db":round(dbfs(sample_peak)-dbfs(rms),3),
-                "post_gain_estimated_integrated_lufs":round(integrated+gain,3) if math.isfinite(integrated) else integrated,
-                "post_gain_estimated_true_peak_dbfs":round(true_peak+gain,3) if math.isfinite(true_peak) else true_peak,
+                "level_match_gain_db":round(level_match_gain,3),
+                "distance_gain_db":distance_gain,
+                "applied_gain_db":round(applied_gain,3),
+                "post_gain_estimated_integrated_lufs":round(anchor_lufs+distance_gain,3),
+                "post_gain_estimated_true_peak_dbfs":round(true_peak+applied_gain,3) if math.isfinite(true_peak) else true_peak,
             })
             if len(audio)>len(mix):
                 extended=np.zeros((len(audio),2),dtype=np.float64); extended[:len(mix)]=mix; mix=extended
-            mix[:len(audio)]+=audio.astype(np.float64)*(10**(gain/20))
+            mix[:len(audio)]+=audio.astype(np.float64)*(10**(applied_gain/20))
     if not mix.size: raise RuntimeError("No audio stems were mixed")
     write_float_wav(mix.astype(np.float32),args.output_wav,ffmpeg,args.sample_rate)
     mix_lufs,mix_peak=measure_ebu_r128(args.output_wav,ffmpeg)
     mix_rms=float(np.sqrt(np.mean(np.square(mix,dtype=np.float64)))); mix_sample_peak=float(np.max(np.abs(mix)))
     report={
         "status":"success",
-        "method":"one FluidSynth float32 render per MIDI note track; EBU R128 stem metering; MMD-authored relative dB trims; float64 sum; float32 premaster WAV",
+        "method":"one FluidSynth float32 render per MIDI note track; EBU R128 stem metering; match each stem to the first note track's measured LUFS, then apply the MMD-authored distance trim; float64 sum; float32 premaster WAV",
         "source_file":args.source.name,"source_sha256":hashlib.sha256(args.source.read_bytes()).hexdigest(),
         "midi_sha256":hashlib.sha256(args.midi.read_bytes()).hexdigest(),"soundfont":args.soundfont.name,
         "soundfont_sha256":hashlib.sha256(args.soundfont.read_bytes()).hexdigest(),"sample_rate_hz":args.sample_rate,
-        "channels":2,"stem_count":len(stem_reports),"relative_gain_db":gains,"stems":stem_reports,
+        "channels":2,"stem_count":len(stem_reports),
+        "level_reference":{"track":anchor_track,"integrated_loudness_lufs":anchor_lufs,"selection":"first MIDI note track"},
+        "distance_gain_db":distance_gains,"stems":stem_reports,
         "premaster_mix":{"integrated_loudness_lufs":mix_lufs,"true_peak_dbfs":mix_peak,"rms_dbfs":dbfs(mix_rms),
                          "sample_peak_dbfs":dbfs(mix_sample_peak),"duration_seconds":round(len(mix)/args.sample_rate,3),
                          "format":"32-bit float WAV"},

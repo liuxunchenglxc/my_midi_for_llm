@@ -52,13 +52,13 @@ MOSS 仍然执行**音频盲听**：模型只接收当前渲染音频和统一�
 
 第 47–48 轮暴露出一个关键问题：主奏音符数量占比不能代表实际听觉响度。钢琴的瞬态、音色库的力度响应、持续弦乐的长时值，以及短促点缀声部的峰值特征，都不能用音符数量或 CC7 数值替代。因此，构建改为逐个 MIDI 声部独立渲染、测量与混合。
 
-### MMD 中的相对响度声明
+### MMD 中的人工距离增益表
 
-每份 MMD 在 YAML frontmatter 中使用 mix.relative_gain_db 声明各个有音高声部的后期相对增益，单位为 dB。示例：
+每份 MMD 在 YAML frontmatter 中使用 `mix.distance_gain_db` 声明各个有音高声部的**人工距离/空间层次增益** \(d_i\)，单位为 dB。它描述乐器相对于基准声部的远近，不负责补偿 SoundFont 本身的音量差。示例：
 
-\`\`\`yaml
+```yaml
 mix:
-  relative_gain_db:
+  distance_gain_db:
     piano: -4.0
     bass: -0.5
     strings: -1.0
@@ -68,11 +68,29 @@ mix:
     warm_string_bed: -3.0
     pizzicato_pulse: -1.5
     bass_walk: -0.5
-\`\`\`
+```
 
-这是一段正式的 YAML 数据，不是供人阅读的特殊注释。每个含音符的 MIDI 轨道必须有且只有一个相对增益声明；缺失、额外、非有限或超出 -18 至 +12 dB 的数值都会令构建失败。0.0 表示不额外衰减或提升，其余数值是相对该轨道原始 SoundFont 输出的固定增益调整。
+每个含音符的 MIDI 轨道必须有且只有一个距离增益声明；缺失、额外、非有限或超出 -18 至 +12 dB 的数值都会令构建失败。**这张表必须保留为人工空间设计参数**，不能用自动响度补偿取代。第一轨的距离增益也按表执行；例如钢琴版主奏轨的 \(-4\) dB 仍然有效，不会因它同时是响度基准而被强制改成 0 dB。
 
-**不对每个声部自动归一到相同 LUFS。** 那会把短促的 Celesta、拨弦或打击乐点缀也抬到主奏附近，破坏配器层次。构建先测量每条声部的真实响度和瞬态，再由 MMD 中的固定相对增益决定混合比例；测量数据为后续调整提供依据，不能替代编曲判断。
+### 两阶段响度处理：先校准音色，再模拟距离
+
+不同 SoundFont 对不同 GM 乐器的输出响度可能相差数十 LU。直接对原始分轨施加 \(d_i\)，就会把音色库的固有响度差误当成空间距离，造成某些本来应该在近处的乐器反而小几十 dB。
+
+每种 SoundFont、每份 MIDI 都独立测量各条分轨的 EBU R128 integrated loudness。以 MIDI 中**第一条有音符的轨道**为响度基准，记其测量值为 \(x_1\)，第 \(i\) 条分轨的测量值为 \(x_i\)，MMD 人工距离增益为 \(d_i\)。程序实际施加：
+
+\\[
+g_i=(x_1-x_i)+d_i
+\\]
+
+因此校准并应用距离增益后的分轨响度为：
+
+\\[
+y_i=x_i+g_i=x_1+d_i
+\\]
+
+这意味着：先消除不同音色输出响度造成的偏差，使所有乐器都处于第一轨的基准响度；再按人工表 \(d_i\) 形成前后距离与层次。第一轨自身也会应用表中指定的 \(d_1\)。每种音源重新测得自己的 \(x_1\) 和 \(x_i\)，但不会改写 MMD 中的人工距离设计。
+
+这不是把所有分轨最终归一到相同 LUFS：最终响度仍严格遵循 \(x_1+d_i\)，由人工距离表决定。分轨的峰值、RMS 和 crest factor 继续记录，用于检查不同音色的瞬态差异；整曲最后仍通过恒定增益母带处理控制输出响度和 true peak，不使用动态压缩。
 
 ### 实际信号链
 
@@ -81,7 +99,7 @@ canonical MIDI + MMD
     ├─ 按每个有音高轨道拆分 MIDI（保留 master 时间线）
     ├─ FluidSynth 独立渲染每条声部为 48 kHz / stereo / float32 WAV
     ├─ 每条声部测量 EBU R128 integrated LUFS、true peak、RMS、sample peak、crest factor
-    ├─ 读取 MMD mix.relative_gain_db，在 float 域应用相对增益
+    ├─ 先计算响度基准补偿 \(x_1-x_i\)，再应用 MMD mix.distance_gain_db
     ├─ float64 累加所有声部，输出 float32 预母带 WAV
     ├─ 整曲测量响度与 true peak
     ├─ 恒定增益母带归一化：目标 -20 LUFS，true-peak ceiling -1 dBFS
@@ -128,15 +146,15 @@ MIDI CC10 控制左右声像，0 为最左、64 为中央、127 为最右。本�
 
 原始基线文件 [compositions/imperial_garden.mmd](compositions/imperial_garden.mmd) 保留作为历史参考，不会覆盖本轮三套新作品。
 
-每套 MMD 编译一份 canonical MIDI。两套 SoundFont 都会先逐轨渲染 float32 声部，再按 MMD 的相对增益求和与母带归一化：
+每套 MMD 编译一份 canonical MIDI。两套 SoundFont 都会先逐轨渲染 float32 声部，再按第一轨响度校准并应用 MMD 人工距离增益后求和与母带归一化：
 
 ```text
-3 份独立 MMD（每条有音符轨道声明 relative_gain_db）
+3 份独立 MMD（每条有音符轨道声明 distance_gain_db）
   → 3 份 canonical MIDI
   → 每份 MIDI 分别交给两套 SoundFont：
        ├─ 每条有音符轨道独立渲染为 48 kHz stereo float32 WAV
        ├─ 逐轨测量 LUFS / true peak / RMS / crest factor
-       ├─ 应用 MMD 相对 dB 增益，float64 求和为 float32 premaster
+       ├─ 应用 \(g_i=(x_1-x_i)+d_i\) 的逐轨增益，float64 求和为 float32 premaster
        ├─ 整曲恒定增益归一化（-20 LUFS / -1 dBFS true-peak ceiling）
        ├─ 最后一次性量化为 16-bit FLAC
        └─ 生成 FFT/STFT、色度图、动态曲线与 stem_mix_report.json
@@ -216,7 +234,7 @@ Artifact 保留：
 - 6 份 music_review.md 和 6 份 music_review.json，目录按编曲、音色库和 seed 区分。
 - 6 份构建 report.json、6 份 build.log。
 - 1 份 arrangement_difference.json，记录总谱与主奏旋律的逐对差异。
-- 6 份 stem_mix_report.json，记录分轨响度、true peak、RMS、crest factor、声像及相对增益。
+- 6 份 stem_mix_report.json，记录分轨响度、第一轨校准补偿、人工距离增益、实际增益、true peak、RMS、crest factor 与声像。
 - 6 组 FFT/STFT 频谱图、色度图、动态曲线和对应 FFT JSON。
 - 3 份 canonical MIDI 和 3 份实验 MMD 源文件。
 - FLAC 许可说明和第三方声明。
