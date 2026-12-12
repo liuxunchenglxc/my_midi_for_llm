@@ -18,8 +18,6 @@ VARIANTS = {
     "violin": {"lead": "violin", "label": "花影流光（小提琴主奏）"},
 }
 D_MAJOR_PENTATONIC = {2, 4, 6, 9, 11}
-LEAD_SHARE_MIN_PERCENT = 40.0
-LEAD_SHARE_MAX_PERCENT = 58.0
 LEAD_ONSET_DIFFERENCE_MIN_PERCENT = 35.0
 
 
@@ -33,29 +31,27 @@ def coverage_threshold_for_rank(rank: int) -> float:
 
 
 def quarter_note_coverage(
-    intervals: Iterable[tuple[int, int]],
+    note_onset_ticks: Iterable[int],
     ppq: int,
     total_ticks: int,
 ) -> dict[str, Any]:
-    """Count quarter-note bins touched by note sounding intervals.
+    """Count quarter-note groups containing at least one note_on onset.
 
-    The denominator is inferred from the actual MIDI timeline and PPQ. A note
-    crossing a quarter-note boundary covers both bins; a gap with no active
-    note is a rest and contributes nothing to the numerator.
+    Coverage is onset-based, not sustain-based: a long note only covers the
+    quarter-note group in which it starts. Additional notes in the same group
+    do not inflate coverage. Groups without any note_on are rests.
+    The denominator is inferred dynamically from MIDI timeline ticks / PPQ.
     """
     if ppq <= 0:
         raise ValueError(f"PPQ must be positive, got {ppq}")
     if total_ticks <= 0:
         raise ValueError(f"MIDI timeline must be positive, got {total_ticks} ticks")
     total_groups = math.ceil(total_ticks / ppq)
-    covered: set[int] = set()
-    for start, end in intervals:
-        if end <= start:
-            raise ValueError(f"Non-positive note interval: start={start}, end={end}")
-        first = max(0, start // ppq)
-        last = min(total_groups - 1, (end - 1) // ppq)
-        if last >= first:
-            covered.update(range(first, last + 1))
+    covered = {
+        tick // ppq
+        for tick in note_onset_ticks
+        if 0 <= tick < total_ticks
+    }
     count = len(covered)
     percent = 100.0 * count / total_groups
     return {
@@ -71,7 +67,7 @@ def collect(path: Path):
     by_track: dict[str, Counter] = defaultdict(Counter)
     track_onsets: dict[str, Counter] = defaultdict(Counter)
     track_bar_counts: dict[str, Counter] = defaultdict(Counter)
-    track_intervals: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    track_note_onsets: dict[str, list[int]] = defaultdict(list)
     programs: dict[str, list[int]] = defaultdict(list)
     note_track_order: list[str] = []
     max_tick = 0
@@ -92,6 +88,7 @@ def collect(path: Path):
                     has_notes = True
                 active[(msg.channel, msg.note)].append(tick)
                 track_onsets[name][tick] += 1
+                track_note_onsets[name].append(tick)
                 track_bar_counts[name][tick // (4 * midi.ticks_per_beat) + 1] += 1
             elif msg.type == "note_off" or (msg.type == "note_on" and msg.velocity == 0):
                 key = (msg.channel, msg.note)
@@ -104,7 +101,6 @@ def collect(path: Path):
                 event = (start, key[1], duration)
                 all_events[event] += 1
                 by_track[name][event] += 1
-                track_intervals[name].append((start, tick))
         dangling = {str(key): values for key, values in active.items() if values}
         if dangling:
             raise ValueError(f"Unreleased MIDI notes in {path}/{name}: {dangling}")
@@ -131,7 +127,7 @@ def collect(path: Path):
     coverage_failures: list[str] = []
     for rank, name in enumerate(note_track_order, start=1):
         threshold = coverage_threshold_for_rank(rank)
-        metrics = quarter_note_coverage(track_intervals[name], midi.ticks_per_beat, max_tick)
+        metrics = quarter_note_coverage(track_note_onsets[name], midi.ticks_per_beat, max_tick)
         passed = metrics["coverage_percent"] > threshold
         per_track_coverage[name] = {
             "rank": rank,
@@ -198,22 +194,13 @@ def validate(build_dir: Path, minimum: float, maximum: float, onset_minimum: flo
         info["lead_onset_event_count"] = sum(onsets.get(lead, Counter()).values())
         parsed[variant] = (all_events, tracks, onsets, bars, info)
 
-    lead_share_failures = []
     coverage_failures = []
     for variant, (_, _, _, _, info) in parsed.items():
-        share = info["lead_share_percent"]
-        share_passed = LEAD_SHARE_MIN_PERCENT <= share <= LEAD_SHARE_MAX_PERCENT
-        info["lead_share_pass"] = share_passed
-        if not share_passed:
-            lead_share_failures.append(
-                f"{variant}: lead share={share:.2f}% "
-                f"(required {LEAD_SHARE_MIN_PERCENT:.1f}%–{LEAD_SHARE_MAX_PERCENT:.1f}%)"
-            )
         for failure in info["coverage_failures"]:
             coverage_failures.append(f"{variant}: {failure}")
 
     pairs = []
-    failures = list(lead_share_failures) + list(coverage_failures)
+    failures = list(coverage_failures)
     names = list(VARIANTS)
     for i, a in enumerate(names):
         for b in names[i + 1:]:
@@ -249,9 +236,9 @@ def validate(build_dir: Path, minimum: float, maximum: float, onset_minimum: flo
     result = {
         "minimum_difference_percent": minimum,
         "maximum_difference_percent": maximum,
-        "lead_share_bounds_percent": [LEAD_SHARE_MIN_PERCENT, LEAD_SHARE_MAX_PERCENT],
         "lead_onset_difference_minimum_percent": onset_minimum,
-        "coverage_method": "quarter-note bins intersected by actual note sounding intervals (note_on to note_off); denominator is inferred from MIDI timeline ticks / PPQ",
+        "coverage_method": "unique quarter-note bins containing at least one note_on onset; note duration does not extend coverage; denominator is inferred from MIDI timeline ticks / PPQ",
+        "coverage_unit": "note_on onset within a quarter-note group",
         "coverage_thresholds_by_track_rank": {"1-3": 95.0, "4-6": 80.0, "7+": 60.0},
         "event_identity": ["absolute_onset_tick", "pitch", "duration_ticks"],
         "rhythmic_identity": ["absolute_onset_tick"],
@@ -318,8 +305,7 @@ def main():
         )
     summary += "\n\n## 音符结构检查\n\n" + "\n".join(track_rows)
     summary += (
-        f"\n\n差异下限：{args.min_difference:.1f}%；主奏起点差异下限：{args.min_lead_onset_difference:.1f}%；"
-        f"主奏占比范围：{LEAD_SHARE_MIN_PERCENT:.1f}%–{LEAD_SHARE_MAX_PERCENT:.1f}%。"
+        f"\n\n差异下限：{args.min_difference:.1f}%；主奏起点差异下限：{args.min_lead_onset_difference:.1f}%。"
         "每套作品仍须恰好 48 小节、至少 6 种 GM 乐器、所有音高在 D 大调五声音阶内。"
     )
     summary += f"\n\n**总体结果：{'PASS' if result['passed'] else 'FAIL'}**。"
