@@ -29,8 +29,8 @@ class StemMixConfigTests(unittest.TestCase):
             p=self.write_source(Path(d),"    piano: 24.0\n")
             with self.assertRaisesRegex(ValueError,"between -18"): render_stems.load_mix_config(p,["piano"])
     def test_stem_midi_keeps_master_and_target(self):
-        midi=MidiFile(type=1,ticks_per_beat=480)
-        master=MidiTrack([MetaMessage("track_name",name="master"),MetaMessage("set_tempo",tempo=500000),MetaMessage("end_of_track")])
+        midi=MidiFile(type=1,ticks_per_beat=480,charset="utf-8")
+        master=MidiTrack([MetaMessage("track_name",name="master"),MetaMessage("text",text="御苑闲庭"),MetaMessage("set_tempo",tempo=500000),MetaMessage("end_of_track")])
         piano=MidiTrack([MetaMessage("track_name",name="piano"),Message("program_change",channel=0,program=0),
             Message("note_on",channel=0,note=60,velocity=70),Message("note_off",channel=0,note=60,velocity=0,time=240),MetaMessage("end_of_track")])
         strings=MidiTrack([MetaMessage("track_name",name="strings"),Message("program_change",channel=1,program=48),
@@ -41,5 +41,14 @@ class StemMixConfigTests(unittest.TestCase):
         self.assertEqual(names,["master","piano"])
         notes=[m.note for t in stem.tracks for m in t if m.type=="note_on" and m.velocity>0]
         self.assertEqual(notes,[60])
+        self.assertEqual(stem.charset,"utf-8")
+
+        # A save/reload round-trip guards against the Latin-1 encoding regression.
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"piano-stem.mid"
+            stem.save(path)
+            reopened=MidiFile(path,charset="utf-8")
+            text_events=[m.text for t in reopened.tracks for m in t if m.type=="text"]
+            self.assertIn("御苑闲庭",text_events)
 
 if __name__=="__main__": unittest.main()

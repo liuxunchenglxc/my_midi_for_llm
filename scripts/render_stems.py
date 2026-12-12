@@ -48,7 +48,11 @@ def load_mix_config(source: Path,stem_names: list[str]) -> dict[str,float]:
     return result
 
 def build_stem_midi(source_midi: MidiFile,target_track: str) -> MidiFile:
-    output=MidiFile(type=source_midi.type,ticks_per_beat=source_midi.ticks_per_beat); found=False
+    output=MidiFile(
+        type=source_midi.type,
+        ticks_per_beat=source_midi.ticks_per_beat,
+        charset=getattr(source_midi, "charset", "latin1"),
+    ); found=False
     for i,track in enumerate(source_midi.tracks):
         name=midi_track_name(track,i)
         if name.lower()=="master" or name==target_track:
