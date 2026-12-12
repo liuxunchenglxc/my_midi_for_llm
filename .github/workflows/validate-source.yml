@@ -1,0 +1,84 @@
+name: Validate composition source and stem mix
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "compositions/**/*.mmd"
+      - "scripts/**"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/validate-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Check Python syntax and unit tests
+        run: |
+          python -m py_compile \
+            scripts/build.py \
+            scripts/render_stems.py \
+            scripts/music_review.py \
+            scripts/analyze_audio.py \
+            scripts/mmd_compiler.py \
+            scripts/validate_arrangements.py
+          python -m unittest discover -s tests -v
+
+      - name: Validate MMD source and compile canonical MIDI
+        run: |
+          set -euo pipefail
+          mkdir -p build/harp/fluidr3 build/piano/fluidr3 build/violin/fluidr3
+          mmdc validate compositions/variants/imperial_garden_harp.mmd
+          python scripts/mmd_compiler.py compositions/variants/imperial_garden_harp.mmd build/harp/fluidr3/imperial_garden.mid
+          mmdc validate compositions/variants/imperial_garden_piano.mmd
+          python scripts/mmd_compiler.py compositions/variants/imperial_garden_piano.mmd build/piano/fluidr3/imperial_garden.mid
+          mmdc validate compositions/variants/imperial_garden_violin.mmd
+          python scripts/mmd_compiler.py compositions/variants/imperial_garden_violin.mmd build/violin/fluidr3/imperial_garden.mid
+
+      - name: Validate per-track gain maps
+        run: |
+          python - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import mido
+
+          spec = importlib.util.spec_from_file_location("render_stems", "scripts/render_stems.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+
+          for variant in ("harp", "piano", "violin"):
+              source = Path("compositions/variants/imperial_garden_" + variant + ".mmd")
+              midi = mido.MidiFile("build/" + variant + "/fluidr3/imperial_garden.mid")
+              names = [name for name, _ in module.note_tracks(midi)]
+              gains = module.load_mix_config(source, names)
+              print(variant + ": validated " + str(len(gains)) + " stem gain entries")
+          PY
+
+      - name: Validate arrangement length, scale, lead balance and independence
+        run: |
+          python scripts/validate_arrangements.py \
+            --build-dir build \
+            --min-difference 38.2 \
+            --max-difference 61.8 \
+            --output build/arrangement_difference.json
