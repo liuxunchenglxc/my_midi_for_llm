@@ -56,7 +56,7 @@ jobs:
           mmdc validate compositions/variants/imperial_garden_violin.mmd
           python scripts/mmd_compiler.py compositions/variants/imperial_garden_violin.mmd build/violin/fluidr3/imperial_garden.mid
 
-      - name: Validate per-track gain maps
+      - name: Validate per-track distance maps
         run: |
           python - <<'PY'
           import importlib.util
@@ -71,8 +71,8 @@ jobs:
               source = Path("compositions/variants/imperial_garden_" + variant + ".mmd")
               midi = mido.MidiFile("build/" + variant + "/fluidr3/imperial_garden.mid")
               names = [name for name, _ in module.note_tracks(midi)]
-              gains = module.load_mix_config(source, names)
-              print(variant + ": validated " + str(len(gains)) + " stem gain entries")
+              gains = module.load_distance_config(source, names)
+              print(variant + ": validated " + str(len(gains)) + " authored distance entries")
           PY
 
       - name: Validate arrangement length, scale, lead balance and independence
