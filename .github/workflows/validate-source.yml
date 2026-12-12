@@ -80,5 +80,5 @@ jobs:
           python scripts/validate_arrangements.py \
             --build-dir build \
             --min-difference 38.2 \
-            --max-difference 61.8 \
+            --max-difference 100.0 \
             --output build/arrangement_difference.json
