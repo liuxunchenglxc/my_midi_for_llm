@@ -131,13 +131,15 @@ MIDI CC10 控制左右声像，0 为最左、64 为中央、127 为最右。本�
 每套 MMD 编译一份 canonical MIDI。两套 SoundFont 都会先逐轨渲染 float32 声部，再按 MMD 的相对增益求和与母带归一化：
 
 ```text
-3 份独立 MMD
+3 份独立 MMD（每条有音符轨道声明 relative_gain_db）
   → 3 份 canonical MIDI
-  → 每份 MIDI 分别渲染：
-       ├─ FluidSynth + FluidR3 GM
-       │    → FLAC + FFT/STFT、色度图、动态曲线
-       └─ FluidSynth + MuseScore General 0.2
-            → FLAC + FFT/STFT、色度图、动态曲线
+  → 每份 MIDI 分别交给两套 SoundFont：
+       ├─ 每条有音符轨道独立渲染为 48 kHz stereo float32 WAV
+       ├─ 逐轨测量 LUFS / true peak / RMS / crest factor
+       ├─ 应用 MMD 相对 dB 增益，float64 求和为 float32 premaster
+       ├─ 整曲恒定增益归一化（-20 LUFS / -1 dBFS true-peak ceiling）
+       ├─ 最后一次性量化为 16-bit FLAC
+       └─ 生成 FFT/STFT、色度图、动态曲线与 stem_mix_report.json
 6 份 FLAC → 每份音频 1 次中性 MOSS 盲听 → 6 份报告
 ```
 
@@ -173,7 +175,7 @@ Actions 的 Summary 是本实验的主要可读报告入口，不要求先下载
 
 1. 实验提交 SHA、三套编曲、两种音色库和固定随机种子。
 2. 六个渲染条件各自的构建检查，标题明确标记版本和 SoundFont。
-3. 三组两两总谱差异率、主奏旋律差异率及 38.2%–61.8% 区间验收结果；同时展示各轨道音符数，便于检查是否出现相同声部模板。
+3. 三组两两总谱差异率、主奏旋律差异率及 38.2%–61.8% 区间验收结果；同时展示各轨道音符数与每个渲染条件的逐轨 LUFS、true peak、crest factor 和相对增益。
 4. 每份 MOSS 报告的独立标题与轮内编号 **01/06–06/06**，例如 **Harp / FluidR3 GM / seed 271828**。
 5. 每份报告的版本、音色库、随机种子、输入 FLAC 文件名与 SHA-256、状态、模型和运行环境。
 6. **6 份 MOSS 实际生成的完整听感正文**。
