@@ -24,6 +24,7 @@ FLAC = BUILD / "imperial_garden.flac"
 REPORT = BUILD / "report.json"
 LOG = BUILD / "build.log"
 FFT_REPORT = BUILD / "imperial_garden_fft_report.json"
+STEM_MIX_REPORT = BUILD / "stem_mix_report.json"
 FFT_PLOTS = [
     BUILD / "imperial_garden_fft_2048_hann.png",
     BUILD / "imperial_garden_fft_4096_hann.png",
@@ -273,6 +274,19 @@ def write_summary(report: dict[str, Any]) -> None:
                 "- " + FFT_REPORT.name,
             ]
         )
+    stem_mix = report.get("stem_mix")
+    if stem_mix:
+        lines.extend(["", "### 分轨响度诊断（相对增益前）", "",
+            "| 声部 | MIDI 音符 | Pan CC10 | 综合响度 LUFS | 真峰值 dBFS | 相对增益 dB | 增益后估计 LUFS |",
+            "|---|---:|---:|---:|---:|---:|---:|"])
+        for stem in stem_mix.get("stems", []):
+            lines.append(f"| {stem['track']} | {stem['note_count']} | {stem['pan_cc10']} | "
+                f"{stem['pre_gain_integrated_lufs']:.1f} | {stem['pre_gain_true_peak_dbfs']:.1f} | "
+                f"{stem['relative_gain_db']:+.1f} | {stem['post_gain_estimated_integrated_lufs']:.1f} |")
+        pre=stem_mix.get("premaster_mix",{})
+        lines.extend(["",f"- 分轨数：{stem_mix.get('stem_count',0)}；分轨使用 32-bit float，再按 MMD 的 relative_gain_db 混合。",
+            f"- 预母带混音：{pre.get('integrated_loudness_lufs','unknown')} LUFS / {pre.get('true_peak_dbfs','unknown')} dBFS true peak。",
+            "- 分轨响度只做测量，不自动归一到相同 LUFS，避免短促点缀音被抬到主奏响度。"])
     lines.extend(["", "### 阶段记录", ""])
     for step in report["steps"]:
         lines.append(f"- **{step['status']}** — {step['name']}")
@@ -304,7 +318,7 @@ def main() -> int:
     compile_ok = False
     try:
         # Never let an output from an earlier run masquerade as this run's result.
-        for generated in (MIDI, WAV, FLAC, FFT_REPORT, *FFT_PLOTS):
+        for generated in (MIDI, WAV, FLAC, FFT_REPORT, STEM_MIX_REPORT, *FFT_PLOTS):
             generated.unlink(missing_ok=True)
 
         if not SOURCE.is_file():
@@ -403,180 +417,130 @@ def main() -> int:
             fluidsynth = shutil.which("fluidsynth")
             ffmpeg = shutil.which("ffmpeg")
             soundfont = find_soundfont()
-            render_ok = False
             if not fluidsynth:
-                recorder.note("FluidSynth rendering", "failed", "fluidsynth executable not found")
+                recorder.note("Per-track float rendering and relative mixing", "failed", "fluidsynth executable not found")
+            elif not ffmpeg:
+                recorder.note("Per-track float rendering and relative mixing", "failed", "ffmpeg executable not found")
             elif not soundfont:
-                recorder.note("FluidSynth rendering", "failed", "General MIDI SoundFont not found")
+                recorder.note("Per-track float rendering and relative mixing", "failed", "General MIDI SoundFont not found")
             else:
                 rendered = recorder.step(
-                    "FluidSynth rendering",
-                    [
-                        fluidsynth, "-ni", "-g", "0.90", "-r", "48000", "-O", "float", "-F",
-                        str(WAV), str(soundfont), str(MIDI),
-                    ],
-                    timeout=600,
+                    "Per-track float rendering and relative mixing",
+                    [sys.executable, str(ROOT / "scripts" / "render_stems.py"),
+                     "--midi", str(MIDI), "--source", str(SOURCE),
+                     "--soundfont", str(soundfont), "--output-wav", str(WAV), "--sample-rate", "48000"],
+                    timeout=1800,
                 )
-                if rendered and WAV.is_file() and WAV.stat().st_size > 44:
+                if rendered and WAV.is_file() and WAV.stat().st_size > 44 and STEM_MIX_REPORT.is_file():
                     report["soundfont"] = str(soundfont)
                     report["soundfont_name"] = os.environ.get("SOUNDFONT_NAME", soundfont.stem)
                     report["soundfont_sha256"] = sha256(soundfont)
+                    report["stem_mix"] = json.loads(STEM_MIX_REPORT.read_text(encoding="utf-8"))
                     render_ok = True
                 else:
-                    recorder.note("WAV verification", "failed", "FluidSynth did not create a valid WAV")
+                    recorder.note("Float premaster verification", "failed",
+                                  "Stem renderer did not create a valid float WAV and stem_mix_report.json")
 
             if render_ok:
-                if not ffmpeg:
-                    recorder.note("FLAC encoding", "failed", "ffmpeg executable not found")
-                else:
-                    input_lufs, input_true_peak = measure_ebu_r128(ffmpeg, WAV)
-                    target_lufs = -20.0
-                    target_true_peak = -1.0
+                input_lufs, input_true_peak = measure_ebu_r128(ffmpeg, WAV)
+                target_lufs, target_true_peak = -20.0, -1.0
+                requested_gain_db = target_lufs - input_lufs
+                peak_limited_gain_db = target_true_peak - input_true_peak
+                applied_gain_db = min(requested_gain_db, peak_limited_gain_db)
+                report["normalization"] = {
+                    "method": "constant_gain_after_float_stem_sum",
+                    "target_integrated_lufs": target_lufs,
+                    "target_true_peak_dbfs": target_true_peak,
+                    "input_integrated_lufs": round(input_lufs, 2),
+                    "input_true_peak_dbfs": round(input_true_peak, 2),
+                    "applied_gain_db": round(applied_gain_db, 3),
+                }
+                recorder.note("Loudness pre-analysis", "success",
+                    f"{input_lufs:.1f} LUFS / {input_true_peak:.1f} dBFS true peak; applying {applied_gain_db:+.2f} dB constant master gain")
 
-                    # FluidSynth renders 32-bit float WAV. Keep all gain processing in float;
-                    # quantize exactly once, at the final 16-bit FLAC boundary.
-                    # A modest FluidSynth gain increase gives the renderer healthier
-                    # operating level without changing MIDI velocity layers or dynamics.
-                    # Use constant gain rather than dynamic compression so the
-                    # performance's natural dynamics remain intact.
-                    requested_gain_db = target_lufs - input_lufs
-                    peak_limited_gain_db = target_true_peak - input_true_peak
-                    applied_gain_db = min(requested_gain_db, peak_limited_gain_db)
-                    report["normalization"] = {
-                        "method": "constant_gain",
-                        "target_integrated_lufs": target_lufs,
-                        "target_true_peak_dbfs": target_true_peak,
-                        "input_integrated_lufs": round(input_lufs, 2),
-                        "input_true_peak_dbfs": round(input_true_peak, 2),
-                        "applied_gain_db": round(applied_gain_db, 3),
-                    }
-                    recorder.note(
-                        "Loudness pre-analysis",
-                        "success",
-                        f"{input_lufs:.1f} LUFS / {input_true_peak:.1f} dBFS true peak; applying {applied_gain_db:+.2f} dB constant gain",
+                encoded = recorder.step(
+                    "FLAC encoding",
+                    [
+                        ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
+                        "-af", f"volume={applied_gain_db:.3f}dB:precision=float,"
+                               "aresample=48000:osf=s16:dither_method=triangular",
+                        "-ar", "48000", "-sample_fmt", "s16", "-c:a", "flac", "-compression_level", "8",
+                        "-metadata", "title=御苑闲庭", "-metadata", "artist=GPT Music Lab",
+                        "-metadata", "album=GPT Music Lab · 御苑闲庭",
+                        "-metadata", "date=" + str(datetime.now(timezone.utc).year),
+                        "-metadata", "genre=Instrumental",
+                        "-metadata", "copyright=Copyright (c) 2026 GPT Music Lab",
+                        "-metadata", "license=https://creativecommons.org/licenses/by-nc-sa/4.0/",
+                        "-metadata", "comment=" + f"48-bar D-pentatonic arrangement rendered from MMD using {os.environ.get('SOUNDFONT_NAME', soundfont.stem)}.",
+                        "-metadata", "track=1/1", str(FLAC),
+                    ],
+                    timeout=600,
+                )
+                if encoded and FLAC.is_file() and FLAC.stat().st_size > 1000:
+                    probe = shutil.which("ffprobe")
+                    if not probe:
+                        raise RuntimeError("ffprobe executable not found")
+                    result = subprocess.run(
+                        [probe, "-v", "error", "-show_entries",
+                         "format=duration,size:format_tags=title,artist,album,date,genre,comment,track,copyright,license",
+                         "-show_entries", "stream=codec_name,sample_rate,channels",
+                         "-of", "json", str(FLAC)],
+                        check=True, capture_output=True, text=True, timeout=60,
                     )
-
-                    encoded = recorder.step(
-                        "FLAC encoding",
-                        [
-                            ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(WAV),
-                            "-af",
-                            (
-                                f"volume={applied_gain_db:.3f}dB:precision=float,"
-                                "aresample=48000:osf=s16:dither_method=triangular"
-                            ),
-                            "-ar", "48000", "-sample_fmt", "s16",
-                            "-c:a", "flac", "-compression_level", "8",
-                            "-metadata", "title=御苑闲庭",
-                            "-metadata", "artist=GPT Music Lab",
-                            "-metadata", "album=GPT Music Lab · 御苑闲庭",
-                            "-metadata", "date=" + str(datetime.now(timezone.utc).year),
-                            "-metadata", "genre=Instrumental",
-                            "-metadata", "copyright=Copyright (c) 2026 GPT Music Lab",
-                            "-metadata", "license=https://creativecommons.org/licenses/by-nc-sa/4.0/",
-                            "-metadata", "comment=" + f"48-bar D-pentatonic arrangement rendered from MMD using {os.environ.get('SOUNDFONT_NAME', soundfont.stem)}.",
-                            "-metadata", "track=1/1",
-                            str(FLAC),
-                        ],
+                    metadata = json.loads(result.stdout)
+                    stream_info = metadata.get("streams", [{}])[0]
+                    format_info = metadata.get("format", {})
+                    report["audio"] = {
+                        "codec": stream_info.get("codec_name"),
+                        "sample_rate": int(stream_info["sample_rate"]) if stream_info.get("sample_rate") else None,
+                        "channels": stream_info.get("channels"),
+                        "duration_seconds": round(float(format_info["duration"]), 3) if format_info.get("duration") else None,
+                        "size_bytes": int(format_info.get("size", FLAC.stat().st_size)),
+                    }
+                    tags = {str(k).lower(): str(v) for k,v in format_info.get("tags", {}).items()}
+                    required_tags = ("title","artist","album","date","genre","comment","track","copyright","license")
+                    missing_tags = [key for key in required_tags if not tags.get(key)]
+                    if missing_tags:
+                        raise ValueError(f"FLAC metadata tags missing: {missing_tags}")
+                    report["audio"]["tags"] = tags
+                    recorder.note("FLAC metadata verification", "success", "Verified tags: " + ", ".join(required_tags))
+                    if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
+                        raise ValueError("Rendered FLAC duration is shorter than one minute")
+                    integrated_lufs, true_peak_dbfs = measure_ebu_r128(ffmpeg, FLAC)
+                    report["audio"]["integrated_loudness_lufs"] = integrated_lufs
+                    report["audio"]["true_peak_dbfs"] = true_peak_dbfs
+                    report["normalization"]["output_integrated_loudness_lufs"] = integrated_lufs
+                    report["normalization"]["output_true_peak_dbfs"] = true_peak_dbfs
+                    expected_output_lufs = input_lufs + applied_gain_db
+                    loudness_delta = abs(integrated_lufs - expected_output_lufs)
+                    report["normalization"]["expected_output_integrated_lufs"] = round(expected_output_lufs, 2)
+                    report["normalization"]["loudness_target_reachable"] = requested_gain_db <= peak_limited_gain_db
+                    report["normalization"]["output_vs_expected_lufs_delta"] = round(loudness_delta, 2)
+                    if loudness_delta > 0.5:
+                        raise ValueError(f"Constant-gain loudness verification failed: expected {expected_output_lufs:.1f} LUFS, measured {integrated_lufs:.1f} LUFS")
+                    if true_peak_dbfs > -0.5:
+                        raise ValueError(f"True peak exceeds safe ceiling: {true_peak_dbfs} dBFS")
+                    recorder.note("Loudness verification", "success",
+                        f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak; "
+                        f"{'LUFS target reached' if requested_gain_db <= peak_limited_gain_db else 'gain limited by true-peak ceiling'}; "
+                        "constant master gain preserves dynamic range; final encoding is 16-bit FLAC")
+                    report["flac_sha256"] = sha256(FLAC)
+                    analysis_ok = recorder.step(
+                        "FFT spectrogram generation",
+                        [sys.executable, str(ROOT / "scripts" / "analyze_audio.py"), str(FLAC), "--output-dir", str(BUILD)],
                         timeout=600,
                     )
-                    if encoded and FLAC.is_file() and FLAC.stat().st_size > 1000:
-                        probe = shutil.which("ffprobe")
-                        if not probe:
-                            raise RuntimeError("ffprobe executable not found")
-                        result = subprocess.run(
-                            [
-                                probe, "-v", "error", "-show_entries", "format=duration,size:format_tags=title,artist,album,date,genre,comment,track,copyright,license",
-                                "-show_entries", "stream=codec_name,sample_rate,channels",
-                                "-of", "json", str(FLAC),
-                            ],
-                            check=True, capture_output=True, text=True, timeout=60,
-                        )
-                        metadata = json.loads(result.stdout)
-                        stream_info = metadata.get("streams", [{}])[0]
-                        format_info = metadata.get("format", {})
-                        report["audio"] = {
-                            "codec": stream_info.get("codec_name"),
-                            "sample_rate": int(stream_info["sample_rate"])
-                            if stream_info.get("sample_rate") else None,
-                            "channels": stream_info.get("channels"),
-                            "duration_seconds": round(float(format_info["duration"]), 3)
-                            if format_info.get("duration") else None,
-                            "size_bytes": int(format_info.get("size", FLAC.stat().st_size)),
-                        }
-                        tags = {
-                            str(key).lower(): str(value)
-                            for key, value in format_info.get("tags", {}).items()
-                        }
-                        required_tags = ("title", "artist", "album", "date", "genre", "comment", "track", "copyright", "license")
-                        missing_tags = [key for key in required_tags if not tags.get(key)]
-                        if missing_tags:
-                            raise ValueError(f"FLAC metadata tags missing: {missing_tags}")
-                        report["audio"]["tags"] = tags
-                        recorder.note(
-                            "FLAC metadata verification",
-                            "success",
-                            "Verified tags: " + ", ".join(required_tags),
-                        )
-                        if report["audio"]["duration_seconds"] is None or report["audio"]["duration_seconds"] < 60:
-                            raise ValueError("Rendered FLAC duration is shorter than one minute")
-
-                        integrated_lufs, true_peak_dbfs = measure_ebu_r128(ffmpeg, FLAC)
-                        report["audio"]["integrated_loudness_lufs"] = integrated_lufs
-                        report["audio"]["true_peak_dbfs"] = true_peak_dbfs
-                        report["normalization"]["output_integrated_lufs"] = integrated_lufs
-                        report["normalization"]["output_true_peak_dbfs"] = true_peak_dbfs
-
-                        # Verify constant-gain behavior rather than requiring an
-                        # unreachable LUFS target when the true-peak ceiling limits gain.
-                        expected_output_lufs = input_lufs + applied_gain_db
-                        loudness_delta = abs(integrated_lufs - expected_output_lufs)
-                        report["normalization"]["expected_output_integrated_lufs"] = round(expected_output_lufs, 2)
-                        report["normalization"]["loudness_target_reachable"] = (
-                            requested_gain_db <= peak_limited_gain_db
-                        )
-                        report["normalization"]["output_vs_expected_lufs_delta"] = round(loudness_delta, 2)
-                        if loudness_delta > 0.5:
-                            raise ValueError(
-                                "Constant-gain loudness verification failed: "
-                                f"expected {expected_output_lufs:.1f} LUFS, measured {integrated_lufs:.1f} LUFS"
-                            )
-                        if true_peak_dbfs > -0.5:
-                            raise ValueError(f"True peak exceeds safe ceiling: {true_peak_dbfs} dBFS")
-
-                        recorder.note(
-                            "Loudness verification", "success",
-                            f"{integrated_lufs:.1f} LUFS integrated / {true_peak_dbfs:.1f} dBFS true peak; "
-                            f"{'LUFS target reached' if requested_gain_db <= peak_limited_gain_db else 'gain limited by true-peak ceiling'}; "
-                            "constant gain preserves dynamic range",
-                        )
-                        report["flac_sha256"] = sha256(FLAC)
-
-                        analysis_ok = recorder.step(
-                            "FFT spectrogram generation",
-                            [
-                                sys.executable,
-                                str(ROOT / "scripts" / "analyze_audio.py"),
-                                str(FLAC),
-                                "--output-dir",
-                                str(BUILD),
-                            ],
-                            timeout=600,
-                        )
-                        if not analysis_ok or not FFT_REPORT.is_file():
-                            raise RuntimeError("FFT spectrogram generation failed or its JSON report is missing")
-                        spectral_report = json.loads(FFT_REPORT.read_text(encoding="utf-8"))
-                        missing_plots = [path.name for path in FFT_PLOTS if not path.is_file()]
-                        if missing_plots:
-                            raise RuntimeError(f"FFT analysis did not create all expected PNG files: {missing_plots}")
-                        report["spectral_analysis"] = spectral_report
-                        recorder.note(
-                            "FFT image verification",
-                            "success",
-                            f"{len(FFT_PLOTS)} PNG images and {FFT_REPORT.name} verified",
-                        )
-                    else:
-                        recorder.note("FLAC verification", "failed", "FLAC file missing or unexpectedly small")
+                    if not analysis_ok or not FFT_REPORT.is_file():
+                        raise RuntimeError("FFT spectrogram generation failed or its JSON report is missing")
+                    spectral_report = json.loads(FFT_REPORT.read_text(encoding="utf-8"))
+                    missing_plots = [path.name for path in FFT_PLOTS if not path.is_file()]
+                    if missing_plots:
+                        raise RuntimeError(f"FFT analysis did not create all expected PNG files: {missing_plots}")
+                    report["spectral_analysis"] = spectral_report
+                    recorder.note("FFT image verification", "success",
+                                  f"{len(FFT_PLOTS)} PNG images and {FFT_REPORT.name} verified")
+                else:
+                    recorder.note("FLAC verification", "failed", "FLAC file missing or unexpectedly small")
         else:
             recorder.note("Audio rendering", "skipped", "MIDI compilation or inspection did not pass")
     except Exception as exc:  # noqa: BLE001 - A top-level guard keeps Actions quiet.
@@ -593,7 +557,7 @@ def main() -> int:
         "Pentatonic melody verification",
         "D pentatonic arrangement verification",
         "Loudness pre-analysis",
-        "FluidSynth rendering",
+        "Per-track float rendering and relative mixing",
         "FLAC encoding",
         "FLAC metadata verification",
         "Loudness verification",
