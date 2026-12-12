@@ -290,12 +290,14 @@ jobs:
             build/violin/fluidr3/imperial_garden.mid
             build/*/fluidr3/report.json
             build/*/fluidr3/build.log
+            build/*/fluidr3/stem_mix_report.json
             build/*/fluidr3/imperial_garden_fft_report.json
             build/*/fluidr3/imperial_garden_fft_*_hann.png
             build/*/fluidr3/imperial_garden_chromagram.png
             build/*/fluidr3/imperial_garden_dynamics.png
             build/*/musescore_general/report.json
             build/*/musescore_general/build.log
+            build/*/musescore_general/stem_mix_report.json
             build/*/musescore_general/imperial_garden_fft_report.json
             build/*/musescore_general/imperial_garden_fft_*_hann.png
             build/*/musescore_general/imperial_garden_chromagram.png

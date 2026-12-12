@@ -212,7 +212,7 @@ Actions Artifact 与音频 Release 分离。Artifact 不包含六份 FLAC，也�
 Artifact 保留：
 
 - 6 份 music_review.md 和 6 份 music_review.json，目录按编曲、音色库和 seed 区分。
-- 6 份构建 report.json、6 份 build.log、6 份 stem_mix_report.json（包含逐轨 EBU R128 响度与瞬态测量）。
+- 6 份构建 report.json、6 份 build.log。
 - 1 份 arrangement_difference.json，记录总谱与主奏旋律的逐对差异。
 - 6 份 stem_mix_report.json，记录分轨响度、true peak、RMS、crest factor、声像及相对增益。
 - 6 组 FFT/STFT 频谱图、色度图、动态曲线和对应 FFT JSON。
