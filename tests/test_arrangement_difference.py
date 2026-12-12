@@ -32,7 +32,7 @@ class NoteDifferenceTests(unittest.TestCase):
 class DynamicQuarterNoteCoverageTests(unittest.TestCase):
     def test_denominator_is_derived_from_actual_timeline(self):
         # The synthetic score has 7 quarter-note groups, not a hard-coded 192.
-        result = validator.quarter_note_coverage([0, 960, 1200], ppq=480, total_ticks=7 * 480)
+        result = validator.quarter_note_coverage([0, 960, 1440], ppq=480, total_ticks=7 * 480)
         self.assertEqual(result["total_quarter_notes"], 7)
         self.assertEqual(result["covered_quarter_notes"], 3)
         self.assertAlmostEqual(result["coverage_percent"], 42.86, places=2)
