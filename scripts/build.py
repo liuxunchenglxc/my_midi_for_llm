@@ -417,6 +417,7 @@ def main() -> int:
             fluidsynth = shutil.which("fluidsynth")
             ffmpeg = shutil.which("ffmpeg")
             soundfont = find_soundfont()
+            render_ok = False
             if not fluidsynth:
                 recorder.note("Per-track float rendering and relative mixing", "failed", "fluidsynth executable not found")
             elif not ffmpeg:
