@@ -31,22 +31,19 @@ class NoteDifferenceTests(unittest.TestCase):
 
 class DynamicQuarterNoteCoverageTests(unittest.TestCase):
     def test_denominator_is_derived_from_actual_timeline(self):
-        ppq = 480
-        # This synthetic score is only 7 quarter-note groups long, not 192.
-        result = validator.quarter_note_coverage([(0, 480), (960, 1200)], ppq, 7 * ppq)
+        # The synthetic score has 7 quarter-note groups, not a hard-coded 192.
+        result = validator.quarter_note_coverage([0, 960, 1200], ppq=480, total_ticks=7 * 480)
         self.assertEqual(result["total_quarter_notes"], 7)
-        self.assertEqual(result["covered_quarter_notes"], 2)
-        self.assertAlmostEqual(result["coverage_percent"], 28.57, places=2)
+        self.assertEqual(result["covered_quarter_notes"], 3)
+        self.assertAlmostEqual(result["coverage_percent"], 42.86, places=2)
 
-    def test_note_crossing_a_quarter_boundary_covers_both_groups(self):
-        ppq = 100
-        result = validator.quarter_note_coverage([(90, 110)], ppq, 500)
-        self.assertEqual(result["total_quarter_notes"], 5)
+    def test_subdivision_onset_counts_in_the_group_where_it_starts(self):
+        result = validator.quarter_note_coverage([120, 360, 480 + 120], ppq=480, total_ticks=4 * 480)
         self.assertEqual(result["covered_quarter_notes"], 2)
 
-    def test_note_ending_exactly_on_boundary_does_not_cover_next_group(self):
-        ppq = 100
-        result = validator.quarter_note_coverage([(0, 100)], ppq, 400)
+    def test_long_note_does_not_cover_following_groups(self):
+        # Only note_on ticks are passed to the coverage function.
+        result = validator.quarter_note_coverage([0], ppq=480, total_ticks=5 * 480)
         self.assertEqual(result["covered_quarter_notes"], 1)
 
     def test_rests_do_not_add_coverage(self):
@@ -63,8 +60,7 @@ class DynamicQuarterNoteCoverageTests(unittest.TestCase):
         self.assertEqual(validator.coverage_threshold_for_rank(9), 60.0)
 
     def test_threshold_is_strictly_greater_not_greater_or_equal(self):
-        ppq = 100
-        exact_95_percent = validator.quarter_note_coverage([(0, 95 * ppq)], ppq, 100 * ppq)
+        exact_95_percent = validator.quarter_note_coverage(list(range(95)), ppq=1, total_ticks=100)
         self.assertEqual(exact_95_percent["coverage_percent"], 95.0)
         self.assertFalse(exact_95_percent["coverage_percent"] > 95.0)
 
